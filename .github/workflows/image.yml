@@ -5,6 +5,9 @@ name: Dashboard image
 # publishes ghcr.io/dubaiincairo/gulfotel-dashboard:live. The Gulfotel
 # server checks that tag every 5 minutes and swaps it in (then runs the
 # database migrations). A failed build publishes nothing.
+#
+# Keep the image name `gulfotel-dashboard` even if the repository is renamed: the
+# server script (server/gulfotel-autodeploy.sh) downloads exactly this name.
 
 on:
   push:

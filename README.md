@@ -41,6 +41,9 @@ If the portal is down, a one-time link can still be made on the server:
 - To release: `git push origin main:live` (or merge `main` into `live` on GitHub).
 - GitHub builds and publishes `ghcr.io/dubaiincairo/gulfotel-dashboard:live` (~25 min).
   A failed build publishes nothing.
+- **The image name `gulfotel-dashboard` is fixed and does not follow the repository's name.** It is written in
+  `.github/workflows/image.yml` and in `gulfotel-autodeploy.sh` on the server. Changing it in only one of them
+  stops Midyaf's updates with no error on GitHub, so leave it, or change both on the same day.
 - The Gulfotel server checks that tag every 5 minutes (`gulfotel-autodeploy.timer`), swaps it
   in and runs the database migrations. Log: `/var/log/gulfotel-autodeploy.log`.
 - Roll back: `git push -f origin <old-sha>:live`.
