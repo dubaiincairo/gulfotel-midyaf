@@ -1,7 +1,7 @@
 # Gulfotel dashboard image
 
-This repository is `midyaf`; until 25 December 2026 it was called `gulfotel-dashboard`. GitHub sends the old
-address here, as long as nobody creates a new repository with the old name.
+This repository is `gulfotel-midyaf`; until 25 December 2026 it was called `gulfotel-dashboard` (and `midyaf` for a
+few minutes). GitHub sends the old addresses here, as long as nobody creates a new repository with an old name.
 
 Gulfotel's customer-conversations dashboard (`app.gulfotel.online`). **It is based on
 Chatwoot Community Edition** (https://github.com/chatwoot/chatwoot), MIT-licensed; Chatwoot's
