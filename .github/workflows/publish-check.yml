@@ -1,0 +1,47 @@
+name: Publish permission check (temporary)
+
+# Asks the registry whether this repository may still publish the Midyaf image.
+# It opens an empty upload and cancels it: no image and no tag is created or changed.
+
+on:
+  push:
+    branches: [claude/loving-albattani-nburko]
+
+jobs:
+  can-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Ask the registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WANT: allowed
+        run: |
+          set -uo pipefail
+          IMG=dubaiincairo/gulfotel-dashboard
+          TOKEN=$(curl -sS -u "$GITHUB_ACTOR:$GH_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$IMG:pull,push" | jq -r '.token // empty')
+          code=$(curl -sS -D headers -o body -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/$IMG/blobs/uploads/")
+          echo "repository=$GITHUB_REPOSITORY want=$WANT answer=$code"
+          loc=$(grep -i '^location:' headers | tr -d '\r' | awk '{print $2}')
+          case "$loc" in /*) loc="https://ghcr.io$loc";; esac
+          [ -n "$loc" ] && curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer $TOKEN" "$loc" || true
+          if [ "$WANT" = allowed ]; then [ "$code" = 202 ]; else [ "$code" != 202 ]; fi
+  read-only-is-refused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          IMG=dubaiincairo/gulfotel-dashboard
+          TOKEN=$(curl -sS -u "$GITHUB_ACTOR:$GH_TOKEN" "https://ghcr.io/token?service=ghcr.io&scope=repository:$IMG:pull,push" | jq -r '.token // empty')
+          code=$(curl -sS -o body -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" "https://ghcr.io/v2/$IMG/blobs/uploads/")
+          echo "repository=$GITHUB_REPOSITORY want=refused answer=$code"
+          [ "$code" != 202 ]
