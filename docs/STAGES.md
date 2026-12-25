@@ -31,8 +31,9 @@ or a client's keys into it.
 
 ## The passcode
 
-It is made on the server and kept only there. To read it, open the server's terminal and run
-`sudo grep TEST_PASSCODE /opt/midyaf-test/.env`. To change it, edit that file and run `deploy/test/setup.sh` again.
+It is made on the server and kept only there. SSH is closed, so read it through the AWS console: Systems Manager, region
+Mumbai, Run Command, document `AWS-RunShellScript`, server `gulfotel-mumbai`, command
+`grep TEST_PASSCODE /opt/midyaf-test/.env`. To change it, edit that file and run `deploy/test/setup.sh` again.
 
 ## Install the test copy (once)
 
