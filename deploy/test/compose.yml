@@ -1,0 +1,87 @@
+# The Midyaf test copy: https://test.midyaf.gulfotel.online (see docs/STAGES.md).
+# Its own image tag, database, files, network and passwords; nothing is shared with the live Midyaf.
+# Sealed: the app, the jobs, the database and Redis sit on a network with no way out to the internet, so this
+# copy cannot reach WhatsApp, e-mail or any other outside service, whatever is set up inside it. Only `door`
+# touches the outside, and all it does is pass browser traffic in.
+# Low CPU share and hard memory limits, so it cannot slow the live tools down.
+name: midyaf-test
+
+x-common: &common
+  restart: unless-stopped
+  cpu_shares: 256
+  networks: [sealed]
+  logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+
+x-app: &app
+  <<: *common
+  image: gulfotel/midyaf-test:current   # update.sh moves this tag to the newest build of the `test` branch
+  pull_policy: never
+  env_file: .env                        # passwords and the passcode: written by setup.sh, root only
+  environment: &appenv
+    RAILS_ENV: production
+    NODE_ENV: production
+    INSTALLATION_ENV: docker
+    RAILS_LOG_TO_STDOUT: "true"
+    LOG_LEVEL: warn
+    FRONTEND_URL: https://test.midyaf.gulfotel.online
+    FORCE_SSL: "true"
+    ENABLE_ACCOUNT_SIGNUP: "false"
+    DEFAULT_LOCALE: ar
+    TZ: Asia/Riyadh
+    RAILS_MAX_THREADS: "5"
+    MALLOC_ARENA_MAX: "2"
+    ACTIVE_STORAGE_SERVICE: local
+    POSTGRES_HOST: postgres
+    POSTGRES_USERNAME: postgres
+    POSTGRES_DATABASE: chatwoot
+    REDIS_URL: redis://redis:6379
+    # Midyaf sends signed-out people to the portal. The test copy holds no portal key, so it sends them to its own door.
+    GULFOTEL_PORTAL_URL: https://test.midyaf.gulfotel.online/enter
+  volumes:
+    - storage:/app/storage
+    - ./test_door.rb:/app/config/initializers/zz_test_door.rb:ro
+    - ./test_door_controller.rb:/app/app/controllers/test_door_controller.rb:ro
+  depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+
+services:
+  rails:
+    <<: *app
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    mem_limit: 768m
+  sidekiq:
+    <<: *app
+    environment:
+      <<: *appenv
+      SIDEKIQ_CONCURRENCY: "3"
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    mem_limit: 640m
+  postgres:
+    <<: *common
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_DB: chatwoot, POSTGRES_USER: postgres, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=60"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot"], interval: 5s, timeout: 5s, retries: 20 }
+    mem_limit: 256m
+  redis:
+    <<: *common
+    image: redis:alpine
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 48mb --maxmemory-policy noeviction --save 300 1"]
+    volumes: ["redis:/data"]
+    mem_limit: 80m
+  door:
+    <<: *common
+    image: alpine/socat:1.8.0.3
+    command: ["tcp-listen:3000,fork,reuseaddr", "tcp:rails:3000"]
+    networks: [sealed, outside]
+    ports: ["127.0.0.1:3302:3000"]
+    depends_on: [rails]
+    mem_limit: 48m
+
+networks:
+  sealed: { internal: true }
+  outside: {}
+
+volumes: { postgres: {}, redis: {}, storage: {} }

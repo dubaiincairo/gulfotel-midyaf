@@ -1,0 +1,8 @@
+
+# Midyaf test copy (invented data only), from the `test` branch of gulfotel-midyaf
+test.midyaf.gulfotel.online {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	reverse_proxy 127.0.0.1:3302
+}

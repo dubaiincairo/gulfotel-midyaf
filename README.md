@@ -3,6 +3,8 @@
 This repository is `gulfotel-midyaf`; until 25 December 2026 it was called `gulfotel-dashboard` (and `midyaf` for a
 few minutes). GitHub sends the old addresses here, as long as nobody creates a new repository with an old name.
 
+Test and live copies, and how to release: [docs/STAGES.md](docs/STAGES.md).
+
 Gulfotel's customer-conversations dashboard (`app.gulfotel.online`). **It is based on
 Chatwoot Community Edition** (https://github.com/chatwoot/chatwoot), MIT-licensed; Chatwoot's
 LICENSE stays in the image.
