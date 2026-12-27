@@ -35,6 +35,7 @@ x-app: &app
     POSTGRES_DATABASE: chatwoot
     REDIS_URL: redis://redis:6379
     MIDYAF_BOT_URL: http://bot:3100
+    GULFOTEL_PORTAL_URL: https://test.my.gulfotel.online   # only tickets of the TEST portal are accepted here
     # Chatwoot calls a bot only at a public address. A live copy uses its own public address for that; this one is sealed,
     # so it may call the bot inside. Never set this on a live copy.
     SAFE_FETCH_ALLOW_PRIVATE_NETWORK: "true"
