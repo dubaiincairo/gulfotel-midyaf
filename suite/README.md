@@ -47,7 +47,7 @@ project, own port, own database, own keys.
 | What | Test copy | A client's copy |
 | --- | --- | --- |
 | `FRONTEND_URL` | test address | the client's address, `https://…` |
-| `MIDYAF_BOT_URL` | `http://bot:3100` | the client's public address: Chatwoot calls a bot only at a public one |
+| `MIDYAF_BOT_URL` | `http://bot:3100` | the same, or leave it out: the app reads the branches from the bot inside. The address Chatwoot calls the bot at must be public; `base.rb` takes `FRONTEND_URL` for it |
 | `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` | `true` | **never set it** |
 | Network | sealed, no way out | needs the way out (Meta, mail); only the door's port is open, on 127.0.0.1 |
 | `GULFOTEL_PORTAL_URL` | the test portal | leave it out: the live portal is the default |

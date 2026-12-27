@@ -52,7 +52,9 @@ AccountUser.find_or_create_by!(account: account, user: clerk) { |x| x.role = :ad
 NotificationSetting.where(account_id: account.id, user_id: clerk.id).find_each { |n| n.update!(selected_push_flags: [], selected_email_flags: []) }
 InboxMember.find_or_create_by!(inbox: inner['Internal Tickets'], user: clerk)
 
-menu = AgentBot.find_or_create_by!(account: account, name: 'Midyaf Menu Bot') { |b| b.outgoing_url = "#{ENV.fetch('MIDYAF_BOT_URL', 'http://bot:3100')}/midyaf-bot/webhook" }
+# Chatwoot calls a bot only at a public address: the company's own. The sealed test copy has none, so it calls the bot inside.
+caller = ENV['SAFE_FETCH_ALLOW_PRIVATE_NETWORK'] == 'true' ? ENV.fetch('MIDYAF_BOT_URL', 'http://bot:3100') : ENV.fetch('FRONTEND_URL')
+menu = AgentBot.find_or_create_by!(account: account, name: 'Midyaf Menu Bot') { |b| b.outgoing_url = "#{caller.chomp('/')}/midyaf-bot/webhook" }
 site = AgentBot.find_or_create_by!(account: account, name: 'مساعد الموقع') { |b| b.description = 'Website chat: signs its own replies only' }
 AgentBotInbox.find_or_create_by!(inbox: inner['Website agents'], agent_bot: site)
 key = ->(owner) { (owner.access_token || AccessToken.create!(owner: owner)).token }
