@@ -20,7 +20,7 @@ healthy() {
   done
   return 1
 }
-start() { dc run --rm seed bundle exec rails db:chatwoot_prepare > last-migrate.log 2>&1 && dc up -d > last-start.log 2>&1 && dc restart caddy > /dev/null 2>&1 && healthy; }
+start() { install -m 644 src/suite/test/compose.yml compose.yml && dc run --rm seed bundle exec rails db:chatwoot_prepare > last-migrate.log 2>&1 && dc up -d > last-start.log 2>&1 && dc restart caddy > /dev/null 2>&1 && healthy; }
 
 branch=$(git -C src rev-parse --abbrev-ref HEAD) && git -C src fetch -q --depth 1 origin "$branch" 2> /dev/null || exit 0
 new=$(git -C src rev-parse FETCH_HEAD); old=$(git -C src rev-parse HEAD)
@@ -34,6 +34,6 @@ echo "$new" > failed
 log "${new:0:7} did not start (see last-*.log), going back"
 git -C src reset -q --hard "$old"; chmod -R go+rX src/suite
 for i in app bot; do docker tag midyaf-test/$i:previous midyaf-test/$i:current; done
-dc up -d > /dev/null 2>&1; dc restart caddy > /dev/null 2>&1
+install -m 644 src/suite/test/compose.yml compose.yml; dc up -d > /dev/null 2>&1; dc restart caddy > /dev/null 2>&1
 healthy && log "the commit before it runs again" || log "the commit before it does not answer either: needs a person"
 exit 1

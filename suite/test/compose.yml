@@ -25,7 +25,7 @@ x-app: &app
     FRONTEND_URL: https://test.midyaf.gulfotel.online
     FORCE_SSL: "true"
     ENABLE_ACCOUNT_SIGNUP: "false"
-    DEFAULT_LOCALE: ar
+    DEFAULT_LOCALE: en                   # as in the source: Arabic comes from its own layer (sb-ar-ui.js), and each person chooses
     TZ: Asia/Riyadh
     RAILS_MAX_THREADS: "5"
     MALLOC_ARENA_MAX: "2"
