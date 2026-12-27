@@ -1,7 +1,7 @@
 # The new Midyaf
 
 The enhanced chat (built first for one client) without that client's name, logo, people, numbers or data. It is the base
-every new client starts from. The live Midyaf is still built from the `Dockerfile` in the root; nothing here changes it.
+every new client starts from. The live Midyaf still runs an image of the `Dockerfile` in the root; `live/` holds its replacement.
 
 | Part | What it is |
 | --- | --- |
@@ -38,30 +38,33 @@ all `@test.midyaf.gulfotel.online`. One password for all, made on the server and
 Remove it: `docker compose down -v` in `/opt/midyaf-test`, `systemctl disable --now midyaf-test.timer`, and take its block out of the
 Caddyfile.
 
-## A live copy for a client
+## The live Midyaf
 
-**Not built or tried yet**; this is the list of what differs from `test/compose.yml` and `test/setup.sh`.
+**Prepared and rehearsed, not installed yet** (27 December 2026). One program for every client at https://midyaf.gulfotel.online, in place of the old
+Midyaf (the `Dockerfile` in the root) and of the previous Jaras. Everything is in `live/`; each step needs the server lock, and the switch and the deletion each need
+the owner's own yes.
 
-The bot, its rules, the tickets and the company's look belong to the whole installation, so each client needs its own copy: own folder, own compose
-project, own port, own database, own keys.
-
-| What | Test copy | A client's copy |
+| Step | Command on the server | What it does |
 | --- | --- | --- |
-| `FRONTEND_URL` | test address | the client's address, `https://…` |
-| `MIDYAF_BOT_URL` | `http://bot:3100` | the same, or leave it out: the app reads the branches from the bot inside. The address Chatwoot calls the bot at must be public; `base.rb` takes `FRONTEND_URL` for it |
-| `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` | `true` | **never set it** |
-| Network | sealed, no way out | needs the way out (Meta, mail); only the door's port is open, on 127.0.0.1 |
-| `GULFOTEL_COMPANY_ID` | not set: any invented company may enter | **always set**: the portal's id of this client. Everybody else is sent back to the portal, and no second account is made |
-| `GULFOTEL_PORTAL_URL` | the test portal | leave it out: the live portal is the default |
-| `SECRET_KEY_BASE`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | made by `setup.sh` | made new for each client, never copied |
-| E-mail: `SMTP_ADDRESS`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_DOMAIN`, `SMTP_AUTHENTICATION`, `SMTP_ENABLE_STARTTLS_AUTO`, `MAILER_SENDER_EMAIL` | none | needed: invitations and "forgot your password" go by e-mail |
+| 1. Install beside the old one | clone branch `live` to `/opt/midyaf/src`, then `suite/live/setup.sh` | Own folder, new passwords, port 3304, daily backup, updates from branch `live`. Nobody sees it yet |
+| 2. Look | `suite/live/switch.sh check` | Changes nothing. Stops if the old Midyaf or the previous Jaras is no longer empty |
+| 3. Switch | `suite/live/switch.sh go` | Final backup (also off the server), the portal's key goes over unseen, both addresses lead to the new Midyaf. If they do not answer, it goes back by itself |
+| Way back | `suite/live/switch.sh back` | Both addresses lead to the old programs again |
+| 4. Clean up, days later | `suite/live/remove-old.sh check`, then `delete` | Deletes the old Midyaf and the previous Jaras. What Daftar and Minzar share with Jaras stays |
 
-Order: database (`rails db:chatwoot_prepare`); `base.rb` with `HOTEL` = the company's name and `OUT` (it also closes the open page "create the first
-administrator"); `update.sh settings` moves the bot's keys into `.env`; start; the address in Caddy (`test/Caddyfile.snippet`); the portal's key; the first
-administrator. **Never run `sample.rb`** there. `base.rb` makes no person except the ticket account, so the first administrator comes from the portal or
-is made on the server. Branches, staff and channels are added on the settings pages.
+- **Accounts:** account 1 is Gulfotel's own; every client's account is made, complete, when somebody of that company first comes in from the portal.
+- **Jaras** keeps its name and address: `jaras.gulfotel.online` sends people through the portal and opens the tickets inside Midyaf (the two-minute mark `midyaf_go`).
+- **Updates:** `test/update.sh` serves both sides. The live one takes a commit only after the test copy has run it, and copies the database first.
+- **Never on live:** `sample.rb`, `SAFE_FETCH_ALLOW_PRIVATE_NETWORK`, `GULFOTEL_COMPANY_ID` (that is for a client with a program of their own: `infra/clients` in the
+  `gulfotel` repository). `GULFOTEL_PORTAL_URL` is left out: the real portal is the default.
+- **E-mail** is not set, as on the old Midyaf: people come in through the portal, so nobody needs an invitation. For invitations, "forgot your password" and e-mail
+  alerts add to `/opt/midyaf/.env`: `SMTP_ADDRESS`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_DOMAIN`, `SMTP_AUTHENTICATION`, `SMTP_ENABLE_STARTTLS_AUTO`,
+  `MAILER_SENDER_EMAIL`.
+- **Backup:** `live/backup.sh` at 02:25 (database, files, the bot's data, settings) into the folder that the nightly backup takes off the server at 02:40. One client
+  cannot be restored alone: all accounts are in one database.
 
-To keep in a backup: the storages `postgres`, `storage` (files) and `bot` (tickets and rules), and `.env`.
+Rehearsed on throw-away copies, with the real old image and a copy of the server's Caddyfile: install, check, switch, way back, a block Caddy refuses, a restored backup,
+an update that waits for the test copy, the clean-up, and three people coming in at the same moment in a browser (Jaras on computer and phone, the Midyaf button).
 
 ## One program, an account for every hotel
 

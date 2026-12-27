@@ -703,6 +703,11 @@
           if (!(window.SB_MENU && window.SB_MENU.vueApp())) { location.href = to(); return; } code(); if (window.SB_DESK_NEW) window.SB_DESK_NEW(); if (!page()) window.SB_TICKETS();
         };
         var hook = setInterval(function () { var v = window.SB_MENU && window.SB_MENU.vueApp(); if (!v) return; clearInterval(hook); v.config.globalProperties.$router.afterEach(function () { setTimeout(desk, 30); }); }, 300);
+        // Came in by the name Jaras (jaras.gulfotel.online leaves this two-minute mark and sends the person through the portal): open the tickets once.
+        if (/(^|; )midyaf_go=tickets/.test(document.cookie)) var go = setInterval(function () {
+          if (!/accounts\/\d+\//.test(location.pathname) || !(window.SB_MENU && window.SB_MENU.vueApp())) return; clearInterval(go);
+          ['', '; domain=' + location.hostname.split('.').slice(-2).join('.')].forEach(function (d) { document.cookie = 'midyaf_go=; path=/; max-age=0' + d; }); window.SB_TICKETS();
+        }, 200);
         new MutationObserver(function () { var x = document.getElementById('sb-tix'); if (page() !== !!(x && !x.hidden)) desk(); }).observe(document.documentElement, { childList: true, subtree: true });
         function name() {
           var li = document.getElementById('sb-new-ticket'); if (!li) return; var en = window.SB_LTR && window.SB_LTR(), t = en ? 'Tickets' : 'نظام التذاكر', a = li.firstChild, s = a.querySelector('span'), on = page() || !!(window.SB_MENU && window.SB_TICKETS_AT());

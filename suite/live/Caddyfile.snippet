@@ -1,0 +1,17 @@
+midyaf.gulfotel.online {
+	import visits
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	# The previous Jaras answered here too; the tickets are part of Midyaf now.
+	@jaras path /jaras /jaras/*
+	redir @jaras https://jaras.gulfotel.online/ 302
+	reverse_proxy 127.0.0.1:3304
+}
+jaras.gulfotel.online {
+	import visits
+	# The name and address stay: through the portal (one sign-in) to the tickets inside Midyaf. The mark is read once by Midyaf's page.
+	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+	header Cache-Control no-store
+	header Set-Cookie "midyaf_go=tickets; Domain=gulfotel.online; Path=/; Max-Age=120; Secure; SameSite=Lax"
+	redir https://my.gulfotel.online/go/midyaf 302
+}

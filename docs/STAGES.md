@@ -26,4 +26,6 @@ If a new test version does not start, the one before it comes back by itself. Lo
 ## The test copy
 
 Since 2026-12-27 the test copy runs the new Midyaf from `suite/`, not the image above. How it is installed, who can sign in and what it
-cannot do: `suite/README.md`. The live Midyaf still runs the old one until the owner decides to replace it.
+cannot do: `suite/README.md`. The live Midyaf still runs the old one until the owner decides to replace it. The new live one
+is prepared (`suite/live`, see `suite/README.md`): it is built on the server from `suite/` too, on port 3304, and takes a commit of `live` only after the test copy has run it.
+The job that built the old image from `live` is gone, so a push to `live` changes nothing on the old Midyaf.

@@ -58,7 +58,19 @@
          function desk() { var main = page() && document.querySelector('#app main'); if (window.SB_DESK) window.SB_DESK(main || null); else if (main) code(); name(); }
          window.SB_TICKETS = function () {
            window.SB_MENU.vueApp().config.globalProperties.$router.push(to()); setTimeout(desk, 60);
-@@ -1228,7 +1229,7 @@
+@@ -702,6 +703,11 @@
+           if (!(window.SB_MENU && window.SB_MENU.vueApp())) { location.href = to(); return; } code(); if (window.SB_DESK_NEW) window.SB_DESK_NEW(); if (!page()) window.SB_TICKETS();
+         };
+         var hook = setInterval(function () { var v = window.SB_MENU && window.SB_MENU.vueApp(); if (!v) return; clearInterval(hook); v.config.globalProperties.$router.afterEach(function () { setTimeout(desk, 30); }); }, 300);
++        // Came in by the name Jaras (jaras.gulfotel.online leaves this two-minute mark and sends the person through the portal): open the tickets once.
++        if (/(^|; )midyaf_go=tickets/.test(document.cookie)) var go = setInterval(function () {
++          if (!/accounts\/\d+\//.test(location.pathname) || !(window.SB_MENU && window.SB_MENU.vueApp())) return; clearInterval(go);
++          ['', '; domain=' + location.hostname.split('.').slice(-2).join('.')].forEach(function (d) { document.cookie = 'midyaf_go=; path=/; max-age=0' + d; }); window.SB_TICKETS();
++        }, 200);
+         new MutationObserver(function () { var x = document.getElementById('sb-tix'); if (page() !== !!(x && !x.hidden)) desk(); }).observe(document.documentElement, { childList: true, subtree: true });
+         function name() {
+           var li = document.getElementById('sb-new-ticket'); if (!li) return; var en = window.SB_LTR && window.SB_LTR(), t = en ? 'Tickets' : 'نظام التذاكر', a = li.firstChild, s = a.querySelector('span'), on = page() || !!(window.SB_MENU && window.SB_TICKETS_AT());
+@@ -1228,7 +1234,7 @@
          }
          function askLinks() {
            links(); if (Date.now() - linkAt < 60000) return; linkAt = Date.now();
@@ -67,7 +79,7 @@
          }
          // computers (owner, 22 Dec 2026: the phone's card "by a style that is suitable for the web"): the pencil beside the search box
          // opens the same create menu as a small drop-down; Chatwoot's own "new conversation" stays as its last line
-@@ -2363,7 +2364,7 @@
+@@ -2363,7 +2369,7 @@
            var t = Date.now(), d = desk(), jobs = [api('/conversations/meta', { status: 'open', conversation_type: 'unattended' }).then(function (r) { N.wait = r.meta.mine_count; }), api('/midyaf_home', { new: 1 }).then(function (r) { N.fresh = r.fresh; N.all = !!r.all; }),
              d ? api('/conversations', { status: 'open', inbox_id: d.id, assignee_type: 'all', page: 1, sort_by: 'created_at_asc' }).then(function (r) { N.late = near(r.data.payload); }) : null,
              api('/midyaf_meet/list', { quick: 1 }).then(function (r) { N.meet = r.configured ? r.meetings || [] : null; }, function () { N.meet = null; }),
@@ -76,7 +88,7 @@
            if (t - (N.mailAt || 0) > 3e5) { N.mailAt = t; jobs.push(api('/midyaf_mailbox').then(function (r) { if (!r.ready) { N.mail = null; return; } if (!r.connected || r.ended) { N.mail = 'no'; return; } return api('/midyaf_mailbox/unread').then(function (u) { N.mailIn = u.folders || {}; N.mail = Object.keys(N.mailIn).reduce(function (n, k) { return n + N.mailIn[k]; }, 0); }); }, function () { N.mail = null; })); }
            jobs.forEach(function (j) { if (j) j.then(fill, function () {}); }); Promise.all(jobs.slice(0, 5).map(function (j) { return j && j.then(null, function () {}); })).then(function () { window.SB_LAND.fed = 1; });   // the first five decide the form of the page (SB_READY)
          }
-@@ -3602,7 +3603,7 @@
+@@ -3602,7 +3608,7 @@
            })(app._instance ? app._instance.vnode : app._container._vnode, 0);
          }
          // who gets a drawn picture: employees the two formal ones, guests by their first name; teams and channels keep the letter
@@ -85,7 +97,7 @@
          function names(g, f) { var o = Object.create(null); try { (window.SB_MENU.getter(g) || []).forEach(function (x) { x = f ? f(x) : x; if (x && x.name) o[String(x.name).trim()] = x.thumbnail || 1; }); } catch (e) {} return o; }
          function people() {
            if (who && Date.now() - at < 2000) return who; at = Date.now();
-@@ -4476,7 +4477,7 @@
+@@ -4476,7 +4482,7 @@
      <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
      <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
      <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>

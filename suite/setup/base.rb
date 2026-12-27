@@ -15,6 +15,7 @@ Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING) # the open
   row.save!
 end
 GlobalConfig.clear_cache
+VapidService.public_key # made now: Chatwoot makes this key on the first page anybody opens, and two first visitors in the same second got an error page
 
 account = Account.order(:id).first || Account.create!(name: hotel, locale: 'ar')
 MidyafBase.prepare(account) # everything one hotel starts with: suite/overlay/app/config/initializers/midyaf_base.rb, also used for every later hotel

@@ -1,0 +1,107 @@
+# The live Midyaf, one program for every client: https://midyaf.gulfotel.online. Installed by setup.sh in /opt/midyaf, put online by switch.sh.
+# The same parts as the test copy (suite/test/compose.yml). Different here: it may reach the internet (WhatsApp, mail), it takes tickets of the
+# real portal only, and it has room for more people. Only `door` listens on the machine, on 127.0.0.1.
+name: midyaf
+
+x-common: &common
+  restart: unless-stopped
+  networks: [inside]
+  logging: { driver: json-file, options: { max-size: "5m", max-file: "3" } }
+
+x-app: &app
+  <<: *common
+  image: midyaf/app:current        # built on the server from suite/ by update.sh
+  pull_policy: never
+  env_file: .env                        # passwords: written by setup.sh, root only
+  environment: &appenv
+    RAILS_ENV: production
+    NODE_ENV: production
+    INSTALLATION_ENV: docker
+    RAILS_LOG_TO_STDOUT: "true"
+    LOG_LEVEL: warn
+    FRONTEND_URL: https://midyaf.gulfotel.online
+    FORCE_SSL: "true"
+    ENABLE_ACCOUNT_SIGNUP: "false"
+    DEFAULT_LOCALE: en                   # as in the source: Arabic comes from its own layer (sb-ar-ui.js), and each person chooses
+    TZ: Asia/Riyadh
+    RAILS_MAX_THREADS: "5"
+    MALLOC_ARENA_MAX: "2"
+    ACTIVE_STORAGE_SERVICE: local
+    POSTGRES_HOST: postgres
+    POSTGRES_USERNAME: postgres
+    POSTGRES_DATABASE: chatwoot
+    REDIS_URL: redis://redis:6379
+    MIDYAF_BOT_URL: http://bot:3100
+    # GULFOTEL_PORTAL_URL is left out: the program's own default is the real portal. SAFE_FETCH_ALLOW_PRIVATE_NETWORK is never set here.
+  volumes: ["storage:/app/storage"]
+  depends_on: { postgres: { condition: service_healthy }, redis: { condition: service_started } }
+
+services:
+  rails:
+    <<: *app
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    mem_limit: 1g
+  sidekiq:
+    <<: *app
+    environment:
+      <<: *appenv
+      SIDEKIQ_CONCURRENCY: "5"
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    mem_limit: 768m
+  seed:                                 # one-time steps, started by setup.sh only
+    <<: *app
+    restart: "no"
+    profiles: [setup]
+    environment:
+      <<: *appenv
+      HOTEL: Gulfotel                    # account 1 is our own; every client's account is made when the client first comes in
+      OUT: /out
+    volumes: ["storage:/app/storage", "./out:/out", "./src/suite/setup:/setup:ro"]
+    mem_limit: 768m
+  bot:
+    <<: *common
+    image: midyaf/bot:current
+    pull_policy: never
+    env_file: .env                      # its keys are made by setup/base.rb and added by `update.sh settings`
+    environment: { TZ: Asia/Riyadh, CHATWOOT_URL: "http://rails:3000" }
+    volumes: ["bot:/data"]
+    mem_limit: 128m
+  caddy:                                # which address goes to the app, the bot or a page (made by import.py)
+    <<: *common
+    image: caddy:2
+    pull_policy: missing
+    volumes: ["./src/suite/Caddyfile:/etc/caddy/Caddyfile:ro", "./src/suite/app/sb-site:/srv/site:ro"]
+    mem_limit: 64m
+  postgres:
+    <<: *common
+    image: pgvector/pgvector:pg16
+    pull_policy: missing
+    environment: { POSTGRES_DB: chatwoot, POSTGRES_USER: postgres, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}" }
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=80"]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d chatwoot"], interval: 5s, timeout: 5s, retries: 20 }
+    mem_limit: 512m
+  redis:
+    <<: *common
+    image: redis:7-alpine
+    pull_policy: missing
+    environment: { REDIS_PASSWORD: "${REDIS_PASSWORD}" }
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 96mb --maxmemory-policy noeviction --save 300 1"]
+    volumes: ["redis:/data"]
+    mem_limit: 128m
+  door:
+    <<: *common
+    image: alpine/socat:1.8.0.3
+    pull_policy: missing
+    command: ["tcp-listen:3000,fork,reuseaddr", "tcp:caddy:80"]
+    networks: [inside, outside]
+    ports: ["127.0.0.1:3304:3000"]
+    depends_on: [caddy]
+    mem_limit: 48m
+
+networks:
+  inside: {}
+  outside: {}
+
+volumes: { postgres: {}, redis: {}, storage: {}, bot: {} }
