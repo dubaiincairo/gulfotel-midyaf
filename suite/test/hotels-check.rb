@@ -77,7 +77,7 @@ state_of = ->(h, x) { r = get[h, x.id, 'midyaf_bevatel']; [r.code, (JSON.parse(r
 ok["the phone company's key counts in its own hotel only", state_of[b_h, b] == ['200', true] && state_of[c_h, c] == ['200', false] && state_of[a_h, a] == ['200', false], [state_of[a_h, a], state_of[b_h, b], state_of[c_h, c]]]
 MidyafAccount.with(b) { MidyafBevatel.forget }
 ok['the phone page opens in every hotel', [[a_h, a], [b_h, b], [c_h, c]].all? { |h, x| get[h, x.id, 'midyaf_phone'].code == '200' }]
-ok['the key is not read without a known hotel', (Current.reset; MidyafBevatel.key; false rescue $!.is_a?(MidyafAccount::Unknown))]
+ok['the key is not read without a known hotel', (begin; Current.reset; MidyafBevatel.key; false; rescue MidyafAccount::Unknown; true; end)]
 
 # ---- the log
 web.call(:post, "/api/v1/accounts/#{b.id}/teams", { name: 'mark-team-b' }, b_h)
