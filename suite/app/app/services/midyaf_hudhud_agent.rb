@@ -144,7 +144,7 @@ class MidyafHudhudAgent
   end
 
   def staff
-    @staff ||= @account.users.where(id: @account.account_users.select(:user_id)).includes(:teams).reject { |u| u.name.match?(/\A(Swiss ?Blue|Audit)/i) }
+    @staff ||= @account.users.where(id: @account.account_users.select(:user_id)).includes(:teams).reject { |u| u.name.match?(/\A(Midyaf|Audit)/i) }
   end
 
   def people
@@ -207,7 +207,7 @@ class MidyafHudhudAgent
   end
 
   def do_guide(words:)
-    pages = Rails.cache.fetch("hudhud_agent/guide/2/#{@lang}/#{MidyafLook.names_of(@account.id)['ar']}", expires_in: 1.hour) do
+    pages = Rails.cache.fetch("hudhud_agent/guide/2/#{@lang}/#{@account.id}/#{MidyafLook.names_of(@account.id)['ar']}", expires_in: 1.hour) do
       raise MidyafAssistant::Failed, 'guide' unless MidyafPages::ROOT.join(format(GUIDE, @lang)).file?
 
       JSON.parse(MidyafPages.read(format(GUIDE, @lang), URI(MidyafLook.address(@account.id)).host.to_s, @account.id)).map do |a|

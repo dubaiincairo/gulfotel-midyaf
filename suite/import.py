@@ -65,7 +65,8 @@ def pattern(w):
     return re.escape(w) if not re.match(r'[A-Za-z]', w) else r'(?<![A-Za-z])' + re.escape(w) + r'(?![A-Za-z])'
 swap = re.compile('|'.join(map(pattern, order)))
 NAMES = {'sb-faces.js'}   # a list of common first names (which drawing fits), nobody in particular
-RENAME = [('Swiss Blue', 'Midyaf'), ('SwissBlue', 'Midyaf'), ('Swissblue', 'Midyaf'), ('swissblue', 'midyaf'), ('SWISSBLUE', 'MIDYAF')]
+RENAME = [('Swiss Blue', 'Midyaf'), ('SwissBlue', 'Midyaf'), ('Swissblue', 'Midyaf'), ('swissblue', 'midyaf'), ('SWISSBLUE', 'MIDYAF'),
+          ('Swiss ?Blue', 'Midyaf'), ('swiss ?blue', 'midyaf')]   # inside search patterns
 
 def clean(text, people=True):
     if people:
@@ -164,17 +165,18 @@ if done.returncode:
     sys.exit(done.stdout[-3000:] + '\nimport: the bot does not keep the hotels apart')
 
 # ---- 6. nothing of the client may be left
-bad = re.compile('|'.join(map(pattern, order)) + r'|swiss[ _-]?blue', re.I)
+bad = re.compile('|'.join(map(pattern, order)) + r'|swiss[ _-]?\??blue', re.I)
+own = re.compile(r'swiss[ _-]?\??blue', re.I)
 left = 0
 for f in sorted([*APP.rglob('*'), *BOT.rglob('*'), *(HERE / 'setup').glob('*'), PATCH, HERE / 'Caddyfile', HERE / 'edits.py', *OVER.rglob('*')]):
     if not f.is_file():
         continue
     if bad.search(str(f.relative_to(HERE))):
         left += 1; print('name of file:', f.relative_to(HERE))
-    if f.suffix.lower() not in TEXT or f.name in NAMES:
+    if f.suffix.lower() not in TEXT:
         continue
     for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
-        for m in bad.finditer(line):
+        for m in (own if f.name in NAMES else bad).finditer(line):
             left += 1
             if left < 40:
                 print(f'{f.relative_to(HERE)}:{n}: …{line[max(0, m.start() - 40):m.end() + 40]}…')

@@ -3591,7 +3591,7 @@
       (function () {
         function en() { return !!(window.SB_LTR && window.SB_LTR()); }
         function L(a, e) { return en() ? e : a; }
-        var BOTS = /هُدهُد|hudhud|website forms|\(website\)|\bbot\b|midyaf ai|swiss ?blue tickets|المساعد الذكي|نظام التذاكر|بوت القائمة/i;
+        var BOTS = /هُدهُد|hudhud|website forms|\(website\)|\bbot\b|midyaf ai|midyaf tickets|المساعد الذكي|نظام التذاكر|بوت القائمة/i;
         function find() {
           var app = window.SB_MENU && window.SB_MENU.vueApp(); if (!app) return;
           (function walk(v, d) {
@@ -3603,7 +3603,7 @@
           })(app._instance ? app._instance.vnode : app._container._vnode, 0);
         }
         // who gets a drawn picture: employees the two formal ones, guests by their first name; teams and channels keep the letter
-        var who = null, at = 0, sc = document.createElement('script'); sc.src = '/brand-assets/midyaf/sb-faces.js?v=1'; sc.onload = function () { draw(); }; document.head.appendChild(sc);
+        var who = null, at = 0, sc = document.createElement('script'); sc.src = '/brand-assets/midyaf/sb-faces.js?v=2'; sc.onload = function () { draw(); }; document.head.appendChild(sc);
         function names(g, f) { var o = Object.create(null); try { (window.SB_MENU.getter(g) || []).forEach(function (x) { x = f ? f(x) : x; if (x && x.name) o[String(x.name).trim()] = x.thumbnail || 1; }); } catch (e) {} return o; }
         function people() {
           if (who && Date.now() - at < 2000) return who; at = Date.now();

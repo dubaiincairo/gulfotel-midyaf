@@ -45,8 +45,8 @@ module MidyafBevatel
   # Each account has its own key (24 Dec 2026); the one saved before that belongs to the first account.
   def settings
     value = (row&.value || {}).to_h.with_indifferent_access
-    id = Current.account&.id
-    value.dig(:accounts, id.to_s) || (id.nil? || id == Account.minimum(:id) ? value.slice(:key, :last4) : {})
+    id = MidyafAccount.id # without a known hotel this stops, it never takes the first one
+    value.dig(:accounts, id.to_s) || (id == Account.minimum(:id) ? value.slice(:key, :last4) : {})
   end
 
   def crypt
@@ -77,8 +77,8 @@ module MidyafBevatel
 
   # the days kept for one account are never shown to another; the first account keeps the names it had
   def shelf
-    id = Current.account&.id
-    id.nil? || id == Account.minimum(:id) ? '' : "a#{id}/"
+    id = MidyafAccount.id
+    id == Account.minimum(:id) ? '' : "a#{id}/"
   end
 
   def get(path, query = {}, key: self.key)

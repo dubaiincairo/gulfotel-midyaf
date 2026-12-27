@@ -71,6 +71,14 @@ rescue MidyafAccount::Unknown
   ok['without a known hotel nothing is read', true]
 end
 
+# ---- the phone company's key, and that nothing falls back to the first hotel
+MidyafAccount.with(b) { MidyafBevatel.save('check-key-of-b') }
+state_of = ->(h, x) { r = get[h, x.id, 'midyaf_bevatel']; [r.code, (JSON.parse(r.body)['configured'] rescue nil)] }
+ok["the phone company's key counts in its own hotel only", state_of[b_h, b] == ['200', true] && state_of[c_h, c] == ['200', false] && state_of[a_h, a] == ['200', false], [state_of[a_h, a], state_of[b_h, b], state_of[c_h, c]]]
+MidyafAccount.with(b) { MidyafBevatel.forget }
+ok['the phone page opens in every hotel', [[a_h, a], [b_h, b], [c_h, c]].all? { |h, x| get[h, x.id, 'midyaf_phone'].code == '200' }]
+ok['the key is not read without a known hotel', (Current.reset; MidyafBevatel.key; false rescue $!.is_a?(MidyafAccount::Unknown))]
+
 # ---- the log
 web.call(:post, "/api/v1/accounts/#{b.id}/teams", { name: 'mark-team-b' }, b_h)
 web.call(:post, "/api/v1/accounts/#{c.id}/teams", { name: 'mark-team-c' }, c_h)
