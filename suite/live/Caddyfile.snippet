@@ -9,9 +9,8 @@ midyaf.gulfotel.online {
 }
 jaras.gulfotel.online {
 	import visits
-	# The name and address stay: through the portal (one sign-in) to the tickets inside Midyaf. The mark is read once by Midyaf's page.
+	# The name and address stay: the portal (one sign-in) opens the tickets where the hotel has them; inside Midyaf it sets the mark midyaf_go itself.
 	header Strict-Transport-Security "max-age=63072000; includeSubDomains"
 	header Cache-Control no-store
-	header Set-Cookie "midyaf_go=tickets; Domain=gulfotel.online; Path=/; Max-Age=120; Secure; SameSite=Lax"
-	redir https://my.gulfotel.online/go/midyaf 302
+	redir https://my.gulfotel.online/go/jaras 302
 }

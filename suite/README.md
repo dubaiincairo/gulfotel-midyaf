@@ -49,7 +49,7 @@ that made the switch and the deletion are in the history (commit `e889058`, `sui
 - **Never again on this copy:** `live/setup.sh` (it refuses while `coolify-uuid` is there) and `compose.yml.before-coolify`: a second database on the same storage.
   `setup.sh` is only for a new server. Address blocks: `live/Caddyfile.snippet`.
 - **Accounts:** account 1 is Gulfotel's own; every client's account is made, complete, when somebody of that company first comes in from the portal.
-- **Jaras** keeps its name and address: `jaras.gulfotel.online` sends people through the portal and opens the tickets inside Midyaf (the two-minute mark `midyaf_go`).
+- **Jaras** keeps its name and address: `jaras.gulfotel.online` sends people to the portal's `/go/jaras`, which opens the tickets inside Midyaf (the portal sets the two-minute mark `midyaf_go`).
 - **Updates:** `test/update.sh` serves both sides. The live one takes a commit only after the test copy has run it, and copies the database first.
 - **Never on live:** `sample.rb`, `SAFE_FETCH_ALLOW_PRIVATE_NETWORK`, `GULFOTEL_COMPANY_ID` (that is for a client with a program of their own: `infra/clients` in the
   `gulfotel` repository). `GULFOTEL_PORTAL_URL` is left out: the real portal is the default.
