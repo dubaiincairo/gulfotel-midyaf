@@ -7,7 +7,7 @@
 //   the pages      x-cw-account, the hotel the page is open in; without it the hotel the person works in now. They must belong to it.
 //   branches       ?account=7, only from inside the server
 // The hotels and their keys come from the app (config/initializers/midyaf_base.rb), asked every minute and when an unknown one appears.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { MenuBot } from './bot.ts';
 import { CALLS_PREFIX } from './calls.ts';
@@ -39,7 +39,7 @@ export interface Hotel {
 export interface Told {
   id: number; url: string; token: string; secret: string; form: string;
   tickets: number | null; agents: number | null; clerk: string | null; site: string | null;
-  demo?: boolean; // invented data: the ticket page does not ask for a WhatsApp number
+  demo?: number; // invented data, with so many tickets there already: the ticket page does not ask for a WhatsApp number
   rules?: unknown; // what its bot starts with (demo hotels); a hotel's own saved rules come first
 }
 
@@ -53,8 +53,9 @@ export function openHotel(env: Env, log: Log = console.log, first?: unknown): Ho
   const rules = new RulesStore(env.RULES_FILE ?? '/data/rules.json', withFirstRules(defaultRules(config, { personId: Number(env.SITE_CHAT_ASSIGNEE_ID ?? 0) }), env.FIRST_RULES_FILE, first));
   bot.rules = rules;
 
-  const ticketStore = new TicketStore(config.tickets.file);
+  const ticketStore = new TicketStore(config.tickets.file, Number(env.DEMO_HOTEL || 0));
   const tickets = new TicketService({ ...config.tickets, chatwootUrl: config.chatwootUrl, accountId: id, teamIds: config.teamIds, rules: () => rules.now.tickets }, ticketStore);
+  if (env.DEMO_HOTEL) tickets.sendTemplate = async (people) => people.length; // nothing leaves a demo hotel: the ticket only says how many alerts there would be
   // Staff answering a ticket alert must not get the guest menu.
   bot.isStaffPhone = (phone) => ticketStore.isStaffPhone(phone);
 
@@ -71,7 +72,7 @@ export function openHotel(env: Env, log: Log = console.log, first?: unknown): Ho
     return handle(payload);
   };
 
-  const listen = createBotListener(bot, config.webhookSecret, log, config.formAlert.key, createTicketsHandler(tickets, ticketStore, config.chatwootUrl, id, log, env.DEMO_HOTEL === '1'), siteChat, undefined,
+  const listen = createBotListener(bot, config.webhookSecret, log, config.formAlert.key, createTicketsHandler(tickets, ticketStore, config.chatwootUrl, id, log, Boolean(env.DEMO_HOTEL)), siteChat, undefined,
     createRulesHandler(rules, config.chatwootUrl, id), createBranchesHandler(rules));
   return { id, formKey: config.formAlert.key, listen, tick: () => bot.tick(), ticketsTick: () => tickets.tick(),
     about: `rules: ${rules.own ? `own, version ${rules.rev}` : 'built-in'}, tickets: ${tickets.enabled ? 'on' : 'off'}, site chat: ${siteChat.enabled ? 'on' : 'off'}` };
@@ -79,10 +80,11 @@ export function openHotel(env: Env, log: Log = console.log, first?: unknown): Ho
 
 /** The settings of a hotel the app told us about. Only its own values: nothing comes along from this program's environment. */
 export function envOf(told: Told, chatwootUrl: string, dir: string): Env {
-  const at = `${dir}/a${told.id}`;
+  // a demo hotel that is built again has new teams, chats and tickets: what was saved for the one before does not fit it any more
+  const at = `${dir}/a${told.id}${told.demo ? `/${createHash('sha256').update(JSON.stringify(told.rules ?? '')).digest('hex').slice(0, 12)}` : ''}`;
   return { CHATWOOT_URL: chatwootUrl, CHATWOOT_ACCOUNT_ID: String(told.id), CHATWOOT_BOT_TOKEN: told.token, CHATWOOT_BOT_SECRET: told.secret, PUBLIC_URL: told.url,
     TICKETS_INBOX_ID: String(told.tickets ?? 0), TICKETS_ADMIN_TOKEN: told.clerk ?? '', SITE_CHAT_INBOX_ID: String(told.agents ?? 0), SITE_CHAT_BOT_TOKEN: told.site ?? '',
-    FORM_ALERT_INBOX_ID: String(told.agents ?? 0), FORM_ALERT_KEY: told.form, DEMO_HOTEL: told.demo ? '1' : '',
+    FORM_ALERT_INBOX_ID: String(told.agents ?? 0), FORM_ALERT_KEY: told.form, DEMO_HOTEL: told.demo ? String(told.demo) : '',
     STATE_FILE: `${at}/state.json`, RULES_FILE: `${at}/rules.json`, TICKETS_FILE: `${at}/tickets.json`, SITE_CHAT_FILE: `${at}/site-chat.json` };
 }
 

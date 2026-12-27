@@ -104,7 +104,7 @@ module MidyafBase
       site = AgentBot.find_by(id: set['site'], account_id: account.id)
       clerk = account.administrators.find_by(id: set['clerk'])
       { id: account.id, url: MidyafLook.address(account.id), token: token(menu), secret: menu.secret, form: set['form'],
-        tickets: account.inboxes.find_by(id: set['tickets'])&.id, agents: account.inboxes.find_by(id: set['agents'])&.id, clerk: clerk && token(clerk), site: site && token(site), rules: set['rules'], demo: (true if defined?(MidyafDemo) && MidyafDemo.on?(account)) }.compact
+        tickets: account.inboxes.find_by(id: set['tickets'])&.id, agents: account.inboxes.find_by(id: set['agents'])&.id, clerk: clerk && token(clerk), site: site && token(site), rules: set['rules'], demo: (MidyafDemoHotel::FIRST_TICKETS if defined?(MidyafDemo) && MidyafDemo.on?(account)) }.compact
     end
   end
 

@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createCallsHandler } from '../../bot/src/calls.ts';
-import { askHotels, Hotels, openHotel, type Told } from '../../bot/src/hotels.ts';
+import { askHotels, envOf, Hotels, openHotel, type Told } from '../../bot/src/hotels.ts';
+import { TicketStore } from '../../bot/src/tickets.ts';
 
 const KEY = 'k'.repeat(64), dir = mkdtempSync(join(tmpdir(), 'hotels-'));
 const seen: { method: string; url: string; token: string; body: any }[] = [];
@@ -150,4 +151,20 @@ test('new keys are taken over, and a closed hotel stops', async () => {
   await hotels.refresh();
   assert.equal(hotels.get(7), undefined);
   assert.equal((await event('/webhook/7', 'new-7', guest(7))).status, 404);
+});
+
+test('a ticket opened in a demo hotel is counted after the ones it came with; a real hotel starts at 1', () => {
+  const file = join(dir, 'demo-tickets.json');
+  assert.equal(new TicketStore(file, 46).nextNumber(), 'T-0047');
+  assert.equal(new TicketStore(file, 46).nextNumber(), 'T-0048');
+  assert.equal(new TicketStore(join(dir, 'real-tickets.json')).nextNumber(), 'T-0001');
+});
+
+test('a demo hotel that is built again starts with its new teams; a real hotel always keeps its own files', () => {
+  const files = (t: Told) => { const e = envOf(t, 'http://app', '/data'); return [e.RULES_FILE, e.TICKETS_FILE]; };
+  const demo = (teamId: number) => files({ ...told(2), demo: 46, rules: { tickets: { branches: [{ teamId }] } } });
+  assert.deepEqual(demo(32), demo(32));
+  assert.notDeepEqual(demo(32), demo(44));
+  assert.deepEqual(files(told(2)), ['/data/a2/rules.json', '/data/a2/tickets.json']);
+  assert.deepEqual(files({ ...told(2), rules: { x: 1 } }), ['/data/a2/rules.json', '/data/a2/tickets.json']);
 });

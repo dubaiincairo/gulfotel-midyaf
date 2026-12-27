@@ -60,6 +60,7 @@ class MidyafDemoHotel
     ['Priya Nair', :mail, 'yasmin', 'fahd', nil, 190, [[:g, "Hello,\n\nCould you please send me the invoice for my stay last week?\n\nKind regards\nPriya"], [:s, 'Dear Priya, the invoice is attached to this e-mail. Thank you for staying with us.'], [:g, 'Received, thank you!']]]
   ].freeze
   # subject, branch, category tag, category, priority, hours ago, state, from, to, what should be, what is, last note
+  FIRST_TICKETS = 46 # so many are there from the start; the bot goes on counting after them
   TICKETS = [
     ['المكيف لا يبرد في الغرفة 305', 'nakheel', 'تصنيف-شكاوى-وتقييمات', 'شكاوى وتقييمات', :urgent, 1.4, :open, 'salma', :me, 'أن يعمل المكيف طوال الإقامة', 'الضيف يشتكي من الحرارة منذ العصر', 'الفني في الطريق'],
     ['سعر الجناح في منصة الحجز أقل من سعرنا', 'yasmin', 'تصنيف-الأسعار-والتوفر', 'الأسعار والتوفر', :high, 3.1, :open, 'fahd', 'khawla', 'أن يتطابق السعر في كل المنصات', 'المنصة تعرض 610 ريال بدل 780 ريال', 'راجعنا الربط ونحتاج تأكيد السعر'],
@@ -324,7 +325,7 @@ class MidyafDemoHotel
   # ---- tickets: the same shape as the ones the bot writes (bot/src/tickets-service.ts)
   def tickets
     senders = @staff.to_h { |key, user| [key, staff_contact(user)] }
-    old = Array.new(34) { |i| TICKETS[6 + (i % 6)].dup.tap { |t| t[1] = pick(BRANCHES)[0]; t[5] = 130 + (i * 15); t[7] = BRANCHES.assoc(t[1])[5].first } }
+    old = Array.new(FIRST_TICKETS - TICKETS.size) { |i| TICKETS[6 + (i % 6)].dup.tap { |t| t[1] = pick(BRANCHES)[0]; t[5] = 130 + (i * 15); t[7] = BRANCHES.assoc(t[1])[5].first } }
     all = (TICKETS + old).sort_by { |t| -t[5] }
     rows = all.each_with_index.map do |t, i|
       subject, branch, _, category, priority, ago, state, from, to = t
@@ -414,21 +415,24 @@ class MidyafDemoHotel
   end
 
   # The open chats move by the exact time that passed, so "three minutes ago" stays true; the closed ones by whole days, so the busy hours of the day stay where they are.
+  # A chat or ticket somebody wrote in since the last time already has the right time: it stays, and moves along from the next time on.
   def catch_up(seconds)
     days = (seconds / 86_400) * 86_400
-    open = @account.conversations.reorder(nil).where.not(status: :resolved).pluck(:id)
+    touched = @account.conversations.reorder(nil).where('last_activity_at > ?', Time.current - seconds + 30.seconds).pluck(:id)
+    open = @account.conversations.reorder(nil).where.not(status: :resolved).where.not(id: touched).pluck(:id)
+    kept = open + touched
     shift(Conversation.where(id: open), Message.where(conversation_id: open), ReportingEvent.where(conversation_id: open), CsatSurveyResponse.where(conversation_id: open), seconds)
     if days.positive?
-      gone = Conversation.where(account_id: @account.id).where.not(id: open)
-      shift(gone, Message.where(account_id: @account.id).where.not(conversation_id: open), ReportingEvent.where(account_id: @account.id).where.not(conversation_id: open), CsatSurveyResponse.where(account_id: @account.id).where.not(conversation_id: open), days)
+      gone = Conversation.where(account_id: @account.id).where.not(id: kept)
+      shift(gone, Message.where(account_id: @account.id).where.not(conversation_id: kept), ReportingEvent.where(account_id: @account.id).where.not(conversation_id: kept), CsatSurveyResponse.where(account_id: @account.id).where.not(conversation_id: kept), days)
     end
-    @account.conversations.reorder(nil).where("additional_attributes ->> 'demo_ticket' IS NOT NULL").find_each { |c| c.update_columns(custom_attributes: c.custom_attributes.merge('ticket_due' => due(c.created_at, c.priority&.to_sym))) }
+    @account.conversations.reorder(nil).where("custom_attributes ->> 'ticket_due' IS NOT NULL").find_each { |c| c.update_columns(custom_attributes: c.custom_attributes.merge('ticket_due' => due(c.created_at, c.priority&.to_sym))) }
     # the clock of the closed chats is a few hours behind; what is left over is added the next time
     @account.update_columns(custom_attributes: @account.custom_attributes.merge('midyaf_demo_at' => Time.current.to_i))
   end
 
   def shift(chats, messages, events, ratings, seconds)
-    move = ->(list, *columns) { list.reorder(nil).update_all(columns.map { |c| "#{c} = #{c} + interval '#{seconds.to_i} seconds'" }.join(', ')) }
+    move = ->(list, *columns) { list.reorder(nil).update_all(columns.map { |c| "#{c} = CASE WHEN #{c} IS NOT NULL THEN LEAST(#{c} + interval '#{seconds.to_i} seconds', now() at time zone 'utc') END" }.join(', ')) }
     move.call(messages, :created_at, :updated_at)
     move.call(events, :created_at, :updated_at, :event_start_time, :event_end_time)
     move.call(ratings, :created_at, :updated_at)

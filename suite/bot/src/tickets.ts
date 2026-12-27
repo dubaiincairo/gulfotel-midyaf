@@ -242,14 +242,17 @@ export class TicketStore {
   private readonly file: string | null;
   private data: TicketData = { counter: 0, lastSummaryDay: '', staff: {}, tickets: {} };
 
-  constructor(file: string | null) {
+  // `there`: tickets a demo hotel has from the start, so its next one goes on counting after them
+  constructor(file: string | null, there = 0) {
     this.file = file;
+    this.data.counter = there;
     if (!file) return;
     try {
       this.data = { ...this.data, ...(JSON.parse(readFileSync(file, 'utf8')) as TicketData) };
     } catch {
       // first start
     }
+    this.data.counter = Math.max(this.data.counter, there);
   }
 
   nextNumber(): string {
