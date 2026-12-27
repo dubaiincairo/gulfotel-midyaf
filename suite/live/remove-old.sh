@@ -23,6 +23,7 @@ others() { docker ps --format '{{.Names}} {{.ID}}' | grep -vE "${OLD:-none}|${JA
 [ "$(web jaras.gulfotel.online redirect_url)" = https://my.gulfotel.online/go/midyaf ] || no "jaras.gulfotel.online does not lead to the new tickets"
 grep -q /opt/midyaf "$NIGHT" || no "the nightly backup still calls a missing old Midyaf a failure (nightly.sh)"
 ! grep -q 'jaras:3204' "$TOOLS" || no "the tools' update still starts the previous Jaras (its update.sh)"
+! grep -qs 'gulfotel/dashboard:current' "$R/opt/gulfotel-rooms/render-room.mjs" || no "new client rooms are still made from the old image (render-room.mjs)"
 for v in $VOLUMES; do
   used=$(docker ps -a --filter "volume=$v" --format '{{.Names}}' | grep -v "$OLD"); [ -z "$used" ] || no "storage $v is also used by $used"
 done
