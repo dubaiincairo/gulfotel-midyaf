@@ -19,8 +19,8 @@ change and commit it. The list of the client's words stays in the client's repos
 ## Two ways in
 
 1. Midyaf's own sign-in page, `/app/login`.
-2. From the Gulfotel portal (`/gulfotel/sso/enter`), with a one-time ticket signed by the portal. The portal's public key goes into
-   the installation setting `GULFOTEL_PORTAL_SSO_KEYS`; without it this way is closed.
+2. From the Gulfotel portal (`/gulfotel/sso/enter`), with a one-time ticket signed by the portal. The key both share (made from the
+   portal's secret, one for the test portal and one for the live one; never printed) goes into the installation setting `GULFOTEL_PORTAL_SSO_KEYS`; without it this way is closed.
 
 ## The test copy
 
@@ -39,5 +39,24 @@ Caddyfile.
 
 ## A live copy for a client
 
-Use the public address in `MIDYAF_BOT_URL` and do **not** set `SAFE_FETCH_ALLOW_PRIVATE_NETWORK`; run `base.rb` only, never `sample.rb`.
-The bot, its rules and the company's look belong to the whole installation, so each client needs its own copy.
+**Not built or tried yet**; this is the list of what differs from `test/compose.yml` and `test/setup.sh`.
+
+The bot, its rules, the tickets and the company's look belong to the whole installation, so each client needs its own copy: own folder, own compose
+project, own port, own database, own keys.
+
+| What | Test copy | A client's copy |
+| --- | --- | --- |
+| `FRONTEND_URL` | test address | the client's address, `https://…` |
+| `MIDYAF_BOT_URL` | `http://bot:3100` | the client's public address: Chatwoot calls a bot only at a public one |
+| `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` | `true` | **never set it** |
+| Network | sealed, no way out | needs the way out (Meta, mail); only the door's port is open, on 127.0.0.1 |
+| `GULFOTEL_PORTAL_URL` | the test portal | leave it out: the live portal is the default |
+| `SECRET_KEY_BASE`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | made by `setup.sh` | made new for each client, never copied |
+| E-mail: `SMTP_ADDRESS`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_DOMAIN`, `SMTP_AUTHENTICATION`, `SMTP_ENABLE_STARTTLS_AUTO`, `MAILER_SENDER_EMAIL` | none | needed: invitations and "forgot your password" go by e-mail |
+
+Order: database (`rails db:chatwoot_prepare`); `base.rb` with `HOTEL` = the company's name and `OUT` (it also closes the open page "create the first
+administrator"); `update.sh settings` moves the bot's keys into `.env`; start; the address in Caddy (`test/Caddyfile.snippet`); the portal's key; the first
+administrator. **Never run `sample.rb`** there. `base.rb` makes no person except the ticket account, so the first administrator comes from the portal or
+is made on the server. Branches, staff and channels are added on the settings pages.
+
+To keep in a backup: the storages `postgres`, `storage` (files) and `bot` (tickets and rules), and `.env`.
