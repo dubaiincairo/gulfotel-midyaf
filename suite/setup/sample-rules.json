@@ -1,0 +1,230 @@
+{
+ "on": true,
+ "welcome": "هلا والله ومرحبا 🌿\nوش الفرع اللي حاب تحجز فيه أو تستفسر عنه؟",
+ "listButton": "اختر الفرع",
+ "typeNumber": "اكتب رقم الفرع أو اسمه 👆",
+ "choices": [
+  {
+   "key": "nakheel",
+   "on": true,
+   "title": "فندق الواحة - جدة",
+   "button": "فندق الواحة - جدة",
+   "label": "النخيل",
+   "bookingUrl": "https://book.example.com/booking/alwahanakhil",
+   "aliases": [
+    "فندق الواحة",
+    "فندق النخيل - جدة",
+    "النخيل",
+    "فندق النخيل",
+    "nakhil",
+    "nakheel"
+   ],
+   "mentions": [
+    "النخيل",
+    "nakhil",
+    "nakheel"
+   ],
+   "teamId": 101,
+   "personId": 0,
+   "hours": null
+  },
+  {
+   "key": "yasmin",
+   "on": true,
+   "title": "الواحة الياسمين - جدة",
+   "button": "الياسمين - جدة",
+   "label": "الياسمين",
+   "bookingUrl": "https://book.example.com/booking/alwahayasmin",
+   "aliases": [
+    "الواحة الياسمين",
+    "الياسمين - جدة",
+    "الياسمين",
+    "ياسمين",
+    "yasmin",
+    "al yasmin",
+    "yasmeen"
+   ],
+   "mentions": [
+    "الياسمين",
+    "ياسمين",
+    "yasmin",
+    "yasmeen"
+   ],
+   "teamId": 102,
+   "personId": 0,
+   "hours": null
+  },
+  {
+   "key": "murjan",
+   "on": true,
+   "title": "المرجان من الواحة",
+   "button": "المرجان من الواحة",
+   "label": "المرجان",
+   "bookingUrl": "https://book.example.com/booking/murjanhotel",
+   "aliases": [
+    "المرجان الحمراء - الرياض",
+    "المرجان الحمراء",
+    "المرجان - الرياض",
+    "المرجان",
+    "مرجان",
+    "murjan"
+   ],
+   "mentions": [
+    "مرجان",
+    "murjan"
+   ],
+   "teamId": 103,
+   "personId": 0,
+   "hours": null
+  },
+  {
+   "key": "fayrouz",
+   "on": true,
+   "title": "الفيروز من الواحة",
+   "button": "الفيروز من الواحة",
+   "label": "الفيروز",
+   "bookingUrl": "https://book.example.com/booking/fayrouzhotel",
+   "aliases": [
+    "الفيروز الشاطئ - الرياض",
+    "الفيروز الشاطئ",
+    "الفيروز - الرياض",
+    "الفيروز",
+    "fayrouz"
+   ],
+   "mentions": [
+    "الفيروز",
+    "fayrouz"
+   ],
+   "teamId": 104,
+   "personId": 0,
+   "hours": null
+  }
+ ],
+ "unclear": {
+  "on": true,
+  "text": "المعذرة ما وصلني اختيارك 🙏\nاختار الفرع من القائمة لو سمحت."
+ },
+ "reminders": [
+  {
+   "on": true,
+   "minutes": 30,
+   "text": "حيّاك الله 🌿\nللحين ما وصلنا اختيارك، اختار الفرع من القائمة عشان نحوّلك لفريق الحجوزات."
+  }
+ ],
+ "noChoice": {
+  "on": true,
+  "minutes": 60,
+  "personId": 22,
+  "teamId": 0,
+  "inboxIds": [
+   4
+  ]
+ },
+ "handoff": {
+  "on": true,
+  "text": "أبشر بعزك 🌿\nلحظات ونحوّلك لفريق حجوزات {name}",
+  "busy": "أبشر بعزك 🌿\nحوّلناك لفريق حجوزات {name}، والفريق مشغول شوي حاليًا، وبيردون عليك بأقرب وقت إن شاء الله.",
+  "closed": "يعطيك العافية على تواصلك مع الواحة 🌙 فريق الحجوزات حاليًا خارج الدوام، وبيرجعون لك بأقرب وقت إن شاء الله.\nوتقدر تحجز على طول من هنا: {link}",
+  "closedLabel": "خارج-الدوام"
+ },
+ "again": {
+  "hours": 24,
+  "words": [
+   "قائمة",
+   "القائمة",
+   "القايمة",
+   "منيو",
+   "المنيو",
+   "ابدأ",
+   "ابدا",
+   "بداية",
+   "البداية",
+   "من البداية",
+   "رجوع",
+   "ارجع",
+   "menu",
+   "main menu",
+   "start",
+   "restart",
+   "back"
+  ]
+ },
+ "silent": {
+  "staff": true,
+  "numbers": [],
+  "open": false
+ },
+ "forms": {
+  "teamId": 6
+ },
+ "siteChat": {
+  "personId": 22,
+  "teamId": 6
+ },
+ "tickets": {
+  "urgent": 1,
+  "high": 4,
+  "normal": 24,
+  "summaryOn": true,
+  "summaryHour": 8,
+  "branches": [
+   {
+    "key": "nakheel",
+    "name": "الواحة النخيل",
+    "label": "النخيل",
+    "en": "Alwaha Nakheel",
+    "teamId": 101
+   },
+   {
+    "key": "yasmin",
+    "name": "الواحة الياسمين",
+    "label": "الياسمين",
+    "en": "Alwaha Yasmin",
+    "teamId": 102
+   },
+   {
+    "key": "murjan",
+    "name": "المرجان من الواحة",
+    "label": "المرجان",
+    "en": "Murjan by Alwaha",
+    "teamId": 103
+   },
+   {
+    "key": "fayrouz",
+    "name": "الفيروز من الواحة",
+    "label": "الفيروز",
+    "en": "Fayrouz by Alwaha",
+    "teamId": 104
+   }
+  ],
+  "people": [
+   {
+    "id": 1,
+    "name": "Khalid Almutairi",
+    "ar": "خالد المطيري"
+   },
+   {
+    "id": 22,
+    "name": "Noura Alsalem",
+    "ar": "نورة السالم"
+   },
+   {
+    "id": 18,
+    "name": "Omar Alnasser",
+    "ar": "عمر الناصر"
+   },
+   {
+    "id": 21,
+    "name": "Majed Alshehri",
+    "ar": "ماجد الشهري"
+   }
+  ]
+ },
+ "timeZone": "Asia/Riyadh",
+ "teams": [
+  "nakheel",
+  "yasmin",
+  "murjan",
+  "fayrouz"
+ ]
+}

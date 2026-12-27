@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مكالمة فيديو | {{ar}}</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0d10">
+<meta property="og:title" content="مكالمة فيديو مع {{ar}}">
+<meta property="og:description" content="اضغط للانضمام من المتصفح، بدون تثبيت أي برنامج.">
+<link rel="icon" href="{{#built}}/tickets/icon-192.png{{/built}}{{^built}}/android-icon-192x192.png{{/built}}">
+<!-- Video calls with screen sharing (owner, 23 Dec 2026). Staff open /call/?new=1, guests open the link they are sent
+     (/call/#room). Sound and picture go straight between the browsers; bot/src/calls.ts only introduces them. Nothing is recorded. -->
+<style>
+:root{--bg:#0b0d10;--s1:#15181d;--s2:#20242b;--s3:#2c313a;--fg:#f3f5f8;--mu:#a4acb9;--bl:#2781f6;--re:#e5484d;color-scheme:dark}
+*{box-sizing:border-box} html,body{height:100%;margin:0} body{background:var(--bg);color:var(--fg);font:400 15px/22px Inter,-apple-system,system-ui,"Segoe UI",Roboto,Tahoma,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input{font:inherit;color:inherit} [hidden]{display:none!important} h1{margin:0;font-size:22px;line-height:30px;font-weight:600} p{margin:0;color:var(--mu)}
+:focus-visible{outline:2px solid #6fb0ff;outline-offset:2px}
+.b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border:0;border-radius:12px;background:var(--s2);cursor:pointer;font-weight:500;transition:background-color .2s,transform .2s cubic-bezier(.32,.72,0,1)} .b:hover{background:var(--s3)} .b:active{transform:scale(.97)} .b.go{background:var(--bl)} .b.go:hover{background:#4793f8} .b:disabled{opacity:.5;cursor:default}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#pre{height:100%;overflow:auto;display:grid;place-items:center;padding:24px 16px} #pre .w{width:100%;max-width:460px;display:grid;gap:16px;text-align:center}
+#pre .v{position:relative;aspect-ratio:4/3;max-height:44vh;width:100%;border-radius:20px;overflow:hidden;background:var(--s1);display:grid;place-items:center} #pre .v video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)} #pre .t{position:absolute;inset:auto 0 14px;display:flex;justify-content:center;gap:12px;z-index:1}
+#pre input{width:100%;height:48px;padding:0 14px;border:1px solid var(--s3);border-radius:12px;background:var(--s1);font-size:16px;text-align:start} .er{padding:12px 14px;border-radius:12px;background:rgb(229 72 77/.18);color:#ffc9cb}
+.c{display:grid;place-items:center;width:52px;height:52px;padding:0;border:0;border-radius:50%;background:rgb(44 49 58/.92);cursor:pointer;transition:background-color .2s,transform .2s cubic-bezier(.32,.72,0,1)} .c:hover{background:#3a414c} .c:active{transform:scale(.93)} .c.off{background:#f3f5f8;color:#14171c} .c.on{background:var(--bl)} .c.end{background:var(--re);width:64px;border-radius:26px}
+#call{height:100%;display:flex;flex-direction:column} header{display:flex;align-items:center;gap:12px;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 8px} header b{font-weight:500} header small{color:var(--mu);font-size:13px} header .b{margin-inline-start:auto;min-height:36px;padding:0 14px;font-size:14px;border-radius:10px}
+#grid{position:relative;flex:1;min-height:0;display:grid;gap:10px;padding:6px 12px;grid-auto-rows:minmax(0,1fr)} #grid.n2,#grid.n3{grid-template-columns:repeat(2,minmax(0,1fr))} #grid.big{grid-template-columns:minmax(0,1fr)} @media(max-width:700px){#grid.n2{grid-template-columns:minmax(0,1fr)}}
+.p{position:relative;border-radius:18px;overflow:hidden;background:var(--s1);display:grid;place-items:center;min-height:0} .p video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:var(--s1)} .p.scr video{object-fit:contain;background:#000} .p.nov video{visibility:hidden} .p .av{width:88px;height:88px;border-radius:50%;background:#1d4f91;display:grid;place-items:center;font-size:34px;font-weight:500} .p .nm{position:absolute;inset-inline-start:12px;bottom:12px;display:flex;align-items:center;gap:6px;padding:3px 10px;border-radius:9px;background:rgb(0 0 0/.55);font-size:13px;max-width:calc(100% - 24px)} .p .nm svg{width:14px;height:14px;color:#ff9ea1} .p .st{position:absolute;top:12px;inset-inline-start:12px;padding:3px 10px;border-radius:9px;background:rgb(0 0 0/.55);font-size:13px}
+#me{position:absolute;z-index:2;inset-inline-end:22px;bottom:14px;width:min(26vw,220px);aspect-ratio:4/3;border-radius:14px;box-shadow:0 8px 30px rgb(0 0 0/.5)} #me.alone{position:relative;inset:auto;width:auto;aspect-ratio:auto;box-shadow:none;border-radius:18px} #me:not(.scr) video{transform:scaleX(-1)} #me .av{width:52px;height:52px;font-size:20px}
+#wait{position:absolute;z-index:3;inset:auto 0 24px;margin:auto;width:min(420px,calc(100% - 40px));padding:18px;border-radius:18px;background:rgb(21 24 29/.94);text-align:center;display:grid;gap:12px;box-shadow:0 10px 40px rgb(0 0 0/.5)} #wait code{display:block;direction:ltr;padding:10px 12px;border-radius:10px;background:var(--s2);font:13px/18px ui-monospace,Menlo,monospace;overflow:hidden;overflow:clip visible;min-width:0;text-overflow:ellipsis;white-space:nowrap} #wait div{display:flex;gap:8px} #wait .b{flex:1}
+footer{display:flex;justify-content:center;gap:14px;padding:10px 16px calc(16px + env(safe-area-inset-bottom,0px))} #toast{position:fixed;z-index:9;inset:20px 0 auto;margin:auto;width:max-content;max-width:calc(100% - 32px);padding:10px 16px;border-radius:12px;background:#f3f5f8;color:#14171c}
+@media(prefers-reduced-motion:no-preference){.p,#wait,#pre .w{animation:in .4s cubic-bezier(.32,.72,0,1)}@keyframes in{from{opacity:0;transform:scale(.98)}}}
+</style>
+</head>
+<body>
+<main id="pre"><div class="w">
+  <h1 id="h"></h1><p id="sub"></p>
+  <div class="v" id="pv"><p id="cam0"></p><video id="pvv" autoplay playsinline muted></video><div class="t"><button class="c" type="button" data-c="mic"></button><button class="c" type="button" data-c="cam"></button></div></div>
+  <input id="name" maxlength="40" autocomplete="name"><div class="er" id="er" role="alert" hidden></div>
+  <button class="b go" id="go" type="button"></button><button class="b" id="lang" type="button" style="background:none;justify-self:center"></button>
+</div></main>
+<section id="call" hidden>
+  <header><div><b id="ti"></b><br><small id="tm" aria-live="polite"></small></div><button class="b" id="cp" type="button"></button></header>
+  <div id="grid"><div class="p" id="me"><span class="av"></span><video autoplay playsinline muted></video><span class="nm"></span></div>
+    <div id="wait"><p id="wt"></p><code id="lk"></code><div><button class="b go" id="wc" type="button"></button><button class="b" id="ws" type="button"></button></div></div></div>
+  <footer><button class="c" type="button" data-c="mic"></button><button class="c" type="button" data-c="cam"></button><button class="c" type="button" data-c="scr"></button><button class="c end" type="button" data-c="end"></button></footer>
+</section>
+<div id="toast" role="status" hidden></div>
+<script>
+(() => {
+  const $ = (i) => document.getElementById(i), q = new URLSearchParams(location.search), API = '/midyaf-bot/call/', store = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
+  let ar = (q.get('l') || store('sb-call-l') || 'ar') !== 'en'; const L = (a, e) => (ar ? a : e);
+  const I = { mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"/>', nomic: '<path d="m2 2 20 20M18.9 13.2A7 7 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v3a3 3 0 0 0 5.1 2.1M12 19v3"/>',
+    cam: '<path d="m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/>', nocam: '<path d="M10.7 6H14a2 2 0 0 1 2 2v2.5l1 1 4.2-3a.5.5 0 0 1 .8.4v8M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2M2 2l20 20"/>',
+    scr: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 13V7"/>', end: '<g transform="rotate(135 12 12)"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/></g>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', share: '<path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"/>' };
+  const svg = (n) => '<svg viewBox="0 0 24 24" aria-hidden="true">' + I[n] + '</svg>';
+  const canShare = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/iphone|ipad|android/i.test(navigator.userAgent);
+  let room = location.hash.slice(1), staff = q.has('new'), mine = new MediaStream(), mic = true, cam = true, screen = null, ice = [], me = '', es = null, began = 0, people = {}, over = false, myName = store('sb-call-n') || '', wake = null;
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => (b % 36).toString(36)).join('');
+  const track = (k) => mine.getTracks().find((t) => t.kind === k) || null;
+  function toast(t) { $('toast').textContent = t; $('toast').hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { $('toast').hidden = true; }, 3500); }
+  function fail(t) { $('er').textContent = t; $('er').hidden = !t; }
+  const why = (c) => ({ ended: L('انتهت صلاحية رابط المكالمة. اطلب رابطاً جديداً.', 'This call link has ended. Ask for a new one.'), bad: L('رابط المكالمة غير صحيح. انسخه كاملاً من جديد.', 'This call link is not right. Copy the whole link again.'), full: L('المكالمة ممتلئة (4 أشخاص).', 'The call is full (4 people).'), sign_in: L('سجّل الدخول إلى نظام المحادثات أولاً.', 'Sign in to the chat system first.') }[c] || L('تعذر الاتصال بالخادم. حاول مرة أخرى.', 'The server could not be reached. Try again.'));
+
+  function texts() {
+    document.documentElement.lang = ar ? 'ar' : 'en'; document.documentElement.dir = ar ? 'rtl' : 'ltr'; document.title = L('مكالمة فيديو | {{js:ar}}', 'Video call | {{js:en}}');
+    $('h').textContent = $('ti').textContent = L('مكالمة فيديو', 'Video call'); $('sub').textContent = staff ? L('ابدأ المكالمة ثم أرسل الرابط لمن تريد.', 'Start the call, then send the link to anyone.') : L('{{js:ar}} بانتظارك. تنضم من المتصفح بدون تثبيت أي برنامج.', '{{js:en}} is waiting for you. Join from the browser, nothing to install.');
+    $('name').placeholder = L('اسمك', 'Your name'); $('name').setAttribute('aria-label', L('اسمك', 'Your name')); $('go').textContent = staff ? L('ابدأ المكالمة', 'Start the call') : L('انضم الآن', 'Join now'); $('lang').textContent = L('English', 'العربية');
+    $('cp').innerHTML = $('wc').innerHTML = svg('copy') + '<span>' + L('نسخ الرابط', 'Copy link') + '</span>'; $('ws').innerHTML = svg('share') + '<span>' + L('مشاركة', 'Share') + '</span>'; $('ws').hidden = !navigator.share; $('wt').textContent = L('لا أحد هنا بعد. أرسل هذا الرابط، وهو صالح 24 ساعة.', 'Nobody is here yet. Send this link, it works for 24 hours.');
+    buttons(); Object.values(people).forEach(face); face(null);
+  }
+  function buttons() {
+    document.querySelectorAll('[data-c]').forEach((b) => {
+      const c = b.dataset.c, t = { mic: mic ? L('كتم الصوت', 'Mute') : L('تشغيل الصوت', 'Unmute'), cam: cam ? L('إيقاف الكاميرا', 'Camera off') : L('تشغيل الكاميرا', 'Camera on'), scr: screen ? L('إيقاف مشاركة الشاشة', 'Stop sharing') : L('مشاركة الشاشة', 'Share screen'), end: L('إنهاء المكالمة', 'Leave') }[c];
+      b.innerHTML = svg(c === 'mic' && !mic ? 'nomic' : c === 'cam' && !cam ? 'nocam' : c); b.title = t; b.setAttribute('aria-label', t); b.classList.toggle('off', (c === 'mic' && !mic) || (c === 'cam' && !cam)); b.classList.toggle('on', c === 'scr' && !!screen); if (c === 'scr') b.hidden = !canShare;
+    });
+  }
+  async function media() {
+    const md = navigator.mediaDevices; if (!md) { mic = cam = false; return buttons(); }
+    for (const want of [{ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } }, { audio: true }, { video: true }]) {
+      try { mine = await md.getUserMedia(want); break; } catch (e) { mine = new MediaStream(); }
+    }
+    mic = !!track('audio'); cam = !!track('video'); show(); buttons();
+    if (!mic && !cam) $('cam0').textContent = L('الكاميرا والميكروفون غير متاحين. اسمح بهما من إعدادات المتصفح، أو انضم للمشاهدة فقط.', 'Camera and microphone are not available. Allow them in the browser settings, or join to watch only.');
+    else if (!cam) $('cam0').textContent = L('الكاميرا غير متاحة، ستنضم بالصوت.', 'No camera, you will join with sound.');
+  }
+  function show() { const v = track('video'); $('pvv').srcObject = v && cam ? new MediaStream([v]) : null; $('pvv').hidden = !(v && cam); const s = screen ? screen.getVideoTracks()[0] : v && cam ? v : null, t = $('me').querySelector('video'); t.srcObject = s ? new MediaStream([s]) : null; $('me').classList.toggle('scr', !!screen); $('me').classList.toggle('nov', !s); face(null); }
+  const outVideo = () => (screen ? screen.getVideoTracks()[0] : cam ? track('video') : null), state = () => ({ mic, cam: !!outVideo(), scr: !!screen });
+
+  function post(path, body) { return fetch(API + path + '?room=' + encodeURIComponent(room) + '&key=' + key, { method: 'POST', body: JSON.stringify(body || {}), keepalive: path === 'leave' }).catch(() => {}); }
+  const send = (to, d) => post('send', { to, d });
+  function face(p) {
+    const el = p ? p.el : $('me'), n = p ? p.name || L('ضيف', 'Guest') : L('أنت', 'You'), m = p ? p.s.mic : mic; el.querySelector('.av').textContent = (p ? n : myName || n).trim().slice(0, 1).toUpperCase();
+    const nm = el.querySelector('.nm'); nm.innerHTML = m ? '' : svg('nomic'); nm.append(n + ((p ? p.s.scr : screen) ? L(' (الشاشة)', ' (screen)') : ''));
+    if (p) { el.classList.toggle('nov', !p.s.cam); el.classList.toggle('scr', !!p.s.scr); const st = el.querySelector('.st'), c = p.pc.connectionState; st.hidden = c === 'connected'; st.textContent = c === 'failed' || c === 'disconnected' ? L('يعاد الاتصال…', 'Reconnecting…') : L('جارٍ الاتصال…', 'Connecting…'); }
+  }
+  function layout() { const n = Object.keys(people).length, sc = Object.values(people).find((p) => p.s.scr); $('grid').className = 'n' + n + (sc && n < 2 ? ' big' : ''); $('me').classList.toggle('alone', !n); $('wait').hidden = n > 0; $('tm').textContent = n ? clock() : L('بانتظار الانضمام', 'Waiting for others'); }
+  function clock() { if (!began) began = Date.now(); const s = Math.floor((Date.now() - began) / 1000); return (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0'); }
+  setInterval(() => { if (Object.keys(people).length) $('tm').textContent = clock(); }, 1000);
+
+  function person(x, caller) {   // the one who arrives calls; both ends always have one sound and one picture line, so nothing is negotiated again later
+    if (people[x.id]) gone(x.id); const pc = new RTCPeerConnection({ iceServers: ice }), el = document.createElement('div'); el.className = 'p nov'; el.innerHTML = '<span class="av"></span><video autoplay playsinline></video><span class="st"></span><span class="nm"></span>';
+    const p = { id: x.id, name: x.name, pc, el, s: { mic: true, cam: false, scr: false }, caller, late: [], stream: new MediaStream() }; people[x.id] = p; el.querySelector('video').srcObject = p.stream; $('grid').insertBefore(el, $('me'));
+    pc.ontrack = (e) => { p.stream.addTrack(e.track); el.querySelector('video').play().catch(() => {}); }; pc.onicecandidate = (e) => { if (e.candidate) send(p.id, { ice: e.candidate }); };
+    pc.onconnectionstatechange = () => { face(p); if (pc.connectionState === 'connected') send(p.id, { s: state() }); if (pc.connectionState === 'failed' && caller) offer(p, true); };
+    if (caller) { pc.addTransceiver(track('audio') || 'audio', { direction: 'sendrecv' }); pc.addTransceiver(outVideo() || 'video', { direction: 'sendrecv' }); offer(p); } face(p); layout(); return p;
+  }
+  async function offer(p, again) { try { await p.pc.setLocalDescription(await p.pc.createOffer({ iceRestart: !!again })); send(p.id, { sdp: p.pc.localDescription, s: state() }); } catch (e) {} }
+  async function heard(from, d) {
+    const p = people[from]; if (!p || !d) return; if (d.s) { p.s = d.s; face(p); layout(); }
+    try {
+      if (d.sdp) {
+        await p.pc.setRemoteDescription(d.sdp);
+        if (d.sdp.type === 'offer') { const [a, v] = p.pc.getTransceivers(); a.direction = v.direction = 'sendrecv'; await a.sender.replaceTrack(track('audio')); await v.sender.replaceTrack(outVideo()); await p.pc.setLocalDescription(await p.pc.createAnswer()); send(from, { sdp: p.pc.localDescription, s: state() }); }
+        for (const c of p.late.splice(0)) await p.pc.addIceCandidate(c);
+      } else if (d.ice) { if (p.pc.remoteDescription) await p.pc.addIceCandidate(d.ice); else p.late.push(d.ice); }
+    } catch (e) { console.warn('call', e.message); }
+  }
+  function gone(id) { const p = people[id]; if (!p) return; p.pc.close(); p.el.remove(); delete people[id]; layout(); }
+  function listen() {
+    es = new EventSource(API + 'join?room=' + encodeURIComponent(room) + '&key=' + key + '&name=' + encodeURIComponent(myName));
+    es.onmessage = (e) => { const m = JSON.parse(e.data);
+      if (m.t === 'hello') { me = m.id; ice = m.ice; if (m.again) { const now = m.people.map((x) => x.id); Object.keys(people).forEach((id) => { if (!now.includes(id)) gone(id); }); m.people.forEach((x) => { if (!people[x.id]) person(x, true); }); } else { Object.keys(people).forEach(gone); m.people.forEach((x) => person(x, true)); } layout(); }
+      else if (m.t === 'join') { person(m, false); toast(L('انضم ', 'Joined: ') + (m.name || L('ضيف', 'Guest'))); } else if (m.t === 'leave') { const p = people[m.id]; if (p) toast(L('غادر ', 'Left: ') + (p.name || L('ضيف', 'Guest'))); gone(m.id); } else if (m.t === 'msg') heard(m.from, m.d); };
+    es.onerror = () => { if (es.readyState === 2 && !over) setTimeout(() => { if (!over) listen(); }, 2500); };
+  }
+  function push() { const v = outVideo(); Object.values(people).forEach((p) => { const t = p.pc.getTransceivers()[1]; if (t) t.sender.replaceTrack(v).catch(() => {}); send(p.id, { s: state() }); }); show(); buttons(); }
+  async function act(c) {
+    if (c === 'mic') { if (!track('audio')) return toast(L('الميكروفون غير متاح', 'No microphone')); mic = !mic; track('audio').enabled = mic; if (began || es) push(); else buttons(); face(null); }
+    else if (c === 'cam') { if (!track('video')) return toast(L('الكاميرا غير متاحة', 'No camera')); cam = !cam; track('video').enabled = cam; push(); }
+    else if (c === 'scr') { if (screen) { screen.getTracks().forEach((t) => t.stop()); screen = null; return push(); } try { screen = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false }); } catch { return; } const t = screen.getVideoTracks()[0]; t.contentHint = 'detail'; t.onended = () => { screen = null; push(); }; push(); }
+    else if (c === 'end') bye();
+  }
+  function bye() { over = true; if (es) es.close(); post('leave'); Object.keys(people).forEach(gone); [mine, screen].forEach((s) => s && s.getTracks().forEach((t) => t.stop())); $('call').hidden = true; $('pre').hidden = false; $('pv').hidden = $('name').hidden = $('lang').hidden = true; $('h').textContent = L('انتهت المكالمة', 'The call has ended'); $('sub').textContent = ''; $('go').textContent = L('العودة إلى المكالمة', 'Join again'); $('go').disabled = false; $('go').onclick = () => { history.replaceState(null, '', '/call/#' + room); location.reload(); }; }
+  const link = () => location.origin + '/call/#' + room;
+  async function copy() { try { await navigator.clipboard.writeText(link()); toast(L('تم نسخ الرابط', 'Link copied')); } catch { toast(link()); } }
+  async function enter() {
+    fail(''); myName = $('name').value.trim(); if (!myName) { $('name').focus(); return fail(L('اكتب اسمك أولاً.', 'Write your name first.')); } store('sb-call-n', myName); $('go').disabled = true;
+    try {
+      if (staff && !room) {
+        const c = document.cookie.split('; ').find((x) => x.startsWith('cw_d_session_info=')), s = c ? JSON.parse(decodeURIComponent(c.split('=').slice(1).join('='))) : {};
+        const r = await fetch(API + 'new', { method: 'POST', headers: { 'X-Cw-Access-Token': s['access-token'] || '', 'X-Cw-Client': s.client || '', 'X-Cw-Uid': s.uid || '' } }), j = await r.json(); if (!r.ok) throw j.error; room = j.room; history.replaceState(null, '', '/call/?s=1#' + room);
+      }
+      const r = await fetch(API + 'check?room=' + encodeURIComponent(room) + '&key=' + key), j = await r.json(); if (!r.ok) throw j.error; if (j.full) throw 'full';
+    } catch (e) { $('go').disabled = false; return fail(why(typeof e === 'string' ? e : '')); }
+    $('pre').hidden = true; $('call').hidden = false; $('lk').textContent = link(); show(); layout(); listen(); try { wake = await navigator.wakeLock.request('screen'); } catch {}
+  }
+  document.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (b) act(b.dataset.c); });
+  $('go').onclick = enter; $('name').onkeydown = (e) => { if (e.key === 'Enter') enter(); }; $('cp').onclick = $('wc').onclick = copy; $('ws').onclick = () => navigator.share({ title: L('مكالمة فيديو مع {{js:ar}}', 'Video call with {{js:en}}'), url: link() }).catch(() => {}); $('lang').onclick = () => { ar = !ar; store('sb-call-l', ar ? 'ar' : 'en'); texts(); };
+  addEventListener('pagehide', () => { if (es && !over) post('leave'); });
+  document.addEventListener('visibilitychange', async () => { if (!document.hidden && es && !over) try { wake = await navigator.wakeLock.request('screen'); } catch {} });
+  $('name').value = q.get('n') || myName; texts(); if (!staff && !room) { fail(why('bad')); $('go').disabled = true; } media();
+})();
+</script>
+</body>
+</html>

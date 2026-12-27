@@ -1,0 +1,16 @@
+{
+  "name": "midyaf-menu-bot",
+  "private": true,
+  "type": "module",
+  "description": "Midyaf WhatsApp branch-menu bot for Chatwoot (Agent Bot webhook).",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  }
+}

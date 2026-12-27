@@ -1,0 +1,41 @@
+# Midyaf: WhatsApp list button text for the branch menu (Chatwoot default: "Choose an item" / "اختر عنصر").
+# Mounted into Chatwoot as config/locales/zz_midyaf.yml; loaded after Chatwoot's own locale files, so it wins.
+# Only used for WhatsApp interactive lists (app/services/whatsapp/providers/base_service.rb, v4.19.0).
+en:
+  conversations:
+    messages:
+      whatsapp:
+        list_button_label: 'اختر الفرع'
+  midyaf_claude:
+    bad_key: 'The Claude key was refused. Open "Claude key" in the AI menu and save a new one.'
+    no_credit: 'The Claude account has no credit left. Add credit in the Claude Console.'
+    no_answer: 'Claude gave no answer. Try again.'
+    failed: 'Claude did not answer. Try again in a moment.'
+ar:
+  conversations:
+    captain:
+      handoff: 'تحويل إلى موظف آخر لمزيد من المساعدة.'
+    messages:
+      whatsapp:
+        list_button_label: 'اختر الفرع'
+  midyaf_claude:
+    bad_key: 'مفتاح Claude مرفوض. افتح «مفتاح Claude» من قائمة الذكاء الاصطناعي واحفظ مفتاحًا جديدًا.'
+    no_credit: 'انتهى رصيد حساب Claude. أضف رصيدًا من منصة Claude.'
+    no_answer: 'لم يصل رد من Claude. حاول مرة أخرى.'
+    failed: 'تعذر الوصول إلى Claude. حاول مرة أخرى بعد قليل.'
+  # «الموظفين» instead of «الوكلاء» (owner, 23 Dec 2026); the screens: sb-ar-keys.tsv
+  reports:
+    agent_csv:
+      agent_name: 'اسم الموظف'
+    csat:
+      headers:
+        agent_name: 'اسم الموظف'
+  integration_apps:
+    dashboard_apps:
+      description: 'تسمح لك تطبيقات لوحة التحكم بإنشاء وتضمين التطبيقات التي تعرض معلومات المستخدم أو الطلبات أو سجل الدفع، مما يوفر المزيد من السياق لموظفي خدمة العملاء.'
+    dyte:
+      description: 'يتيح Cloudflare RealtimeKit لموظفيك بَدْء مكالمات فيديو أو صوت مع عملائك مباشرةً من Chatwoot.'
+    dialogflow:
+      description: 'بناء روبوتات الدردشة مع حركة الاتصال ودمجها بسهولة في صندوق الوارد الخاص بك. يمكن لهذه الروبوتات التعامل مع الاستفسارات الأولية قبل نقلها إلى أحد الموظفين.'
+    google_translate:
+      description: 'دمج ترجمة جوجل لمساعدة الموظفين على ترجمة رسائل العملاء بسهولة. هذا الدمج يكشف تلقائياً اللغة ويحولها إلى اللغة المفضلة لدى الموظف أو المدير.'

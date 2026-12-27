@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>اجتماع فيديو | {{ar}}</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ffffff">
+<meta property="og:title" content="اجتماع فيديو مع {{ar}}">
+<meta property="og:description" content="اضغط للانضمام من المتصفح، بدون تثبيت أي برنامج.">
+<link rel="icon" href="{{#built}}/tickets/icon-192.png{{/built}}{{^built}}/android-icon-192x192.png{{/built}}">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/brand-assets/midyaf/plex-arabic-400.woff2">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/brand-assets/midyaf/plex-arabic-600.woff2">
+<link rel="stylesheet" href="/brand-assets/midyaf/plex.css">
+<link rel="stylesheet" href="meet.css?v=2">
+<script>try { if (localStorage.getItem('color_scheme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}</script>
+<!-- Video meetings on LiveKit Cloud. First version 23 Dec 2026, rebuilt 24 Dec 2026 (owner: "very poor compared to google meet screens … add features").
+     Staff open /meet/?new=1, everybody else the link they are sent (/meet/#code). LiveKit carries sound and picture; deploy/patches/midyaf_meet.rb
+     makes the links and lets people in. Screens: #pre (before), #call (inside). Code: meet.js. Test: scratch LiveKit server, see README.md.
+     lib/: livekit-client and the backgrounds (tasks-vision), both Apache-2.0, built and fetched by lib/get.sh. -->
+</head>
+<body>
+<main id="pre">
+  <div class="top"><img class="logo" src="/brand-assets/midyaf/logo.svg" alt="{{en}}"><img class="logo d" src="/brand-assets/midyaf/logo_dark.svg" alt="{{en}}"><span></span><button class="b s" type="button" data-c="home" hidden></button><button class="b s" type="button" data-c="lang"></button></div>
+  <div class="w">
+    <div id="look">
+      <div class="v" id="pv"><p id="cam0"></p><video id="pvv" autoplay playsinline muted></video><b id="pn"></b><div class="t"><button class="c" type="button" data-c="mic"></button><button class="c" type="button" data-c="cam"></button></div><button class="c sm" type="button" data-c="bg"></button><span id="lvl" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div id="picks"></div>
+    </div>
+    <div class="go-in">
+      <h1 id="h"></h1><p id="sub"></p>
+      <form id="key" hidden autocomplete="off"></form>
+      <input id="name" maxlength="40" autocomplete="name">
+      <div class="er" id="er" role="alert" hidden></div>
+      <button class="b go" id="go" type="button"></button><button class="b" id="hm2" type="button" data-c="home" hidden></button>
+      <div id="door" hidden><span class="dots"><i></i><i></i><i></i></span><p></p></div>
+    </div>
+  </div>
+</main>
+<section id="call" hidden>
+  <header><div class="who"><b id="ti"></b><small id="tm" aria-live="polite"></small></div><span id="flags"></span><button class="c g" type="button" data-c="people"></button><button class="c g" type="button" data-c="chat"></button></header>
+  <div id="grid"></div>
+  <footer>
+    <div class="who"><b id="tm2"></b><span id="ti2"></span></div>
+    <div class="mid">
+      <span class="duo"><button class="c mini" type="button" data-c="mics"></button><button class="c" type="button" data-c="mic"></button></span>
+      <span class="duo"><button class="c mini" type="button" data-c="cams"></button><button class="c" type="button" data-c="cam"></button></span>
+      <button class="c big" type="button" data-c="scr"></button><button class="c big" type="button" data-c="react"></button><button class="c" type="button" data-c="hand"></button><button class="c" type="button" data-c="more"></button><button class="c end" type="button" data-c="end"></button>
+    </div>
+    <div class="end-side"><button class="c g" type="button" data-c="info"></button><button class="c g" type="button" data-c="people"></button><button class="c g" type="button" data-c="chat"></button><button class="c g" type="button" data-c="tools"></button></div>
+  </footer>
+  <div id="float" aria-hidden="true"></div>
+  <div id="knock" role="alert"></div>
+  <div id="ready" hidden><button class="c x g" type="button" data-c="ready"></button><h2></h2><button class="b go" type="button" data-c="add"></button><p></p><div class="lk"><code></code><button class="c g" type="button" data-c="copy"></button></div><small></small></div>
+</section>
+<aside class="box" id="box" hidden><div class="bh"><button class="c g bk" type="button" hidden></button><h2></h2><button class="c g" type="button" data-c="close"></button></div><div class="bb"></div></aside>
+<div class="pop" id="pop" role="menu" hidden></div>
+<button class="b go" id="snd" type="button" hidden></button>
+<div id="audio" hidden></div>
+<div id="toast" role="status"></div>
+<script src="lib/livekit-client.umd.js?v=2.26.3"></script>
+<script src="meet.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Pictures and films taken over from the source, each looked at by a person or agent: no logo, no name, no person of the client in it.
+# fingerprint (sha256)  file
+68026bc3cd152360a4ebeed4f504beb774ee79dcd6c9e61f6162f99b04c8aa1b  sb-site/blue-ticket/app/icon-180.png
+745c21b34826965a37663694966a4b27dca12cd8c162f3072355b31947f535ff  sb-site/blue-ticket/app/icon-192.png
+56ca9d0c56ac0ead7fb33516356d0a4ea4a01260b4110d669722a7942a4ec379  sb-site/blue-ticket/app/icon-512.png
+e0abac21678307d75d26dff8ad81920014022794c57d2d718e4870af5f89dd07  sb-site/meet/bg/night.jpg
+39a27026a9c6b7e00b9b2f88acf0a91d225ed26ff1efec54207eae53ba01fa39  sb-site/meet/bg/room.jpg
+54296cc37f1395999426c442f206be68ef069f45656de4c15c79b1fc553be6a0  sb-site/meet/bg/sand.jpg
+c0bfcc7fa56d652b5265ebd0adeeede2f7559613a231f70a866c6f15bd31fc8e  public/brand-assets/midyaf/room-phone.webp
+aee78cb5e2dbc733f5053cd5a79fabdbe338cbe33415704c2087ab54ac6a5911  public/brand-assets/midyaf/room.webp
+fe3aa9cf4107a0c484264e1f7f6d089b3f568c0804d523a18f64febf0fadda9b  public/brand-assets/midyaf/room-phone.mp4
+cabeec2a0fbe75b7df0c1cb3eee7073247c58a039c5b385ff5e27e80c6fe7f04  public/brand-assets/midyaf/room.mp4

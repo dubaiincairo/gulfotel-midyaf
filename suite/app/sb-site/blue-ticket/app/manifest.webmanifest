@@ -1,0 +1,25 @@
+{
+  "name": "{{#built}}Midyaf Tickets{{/built}}{{^built}}تذاكر {{ar}}{{/built}}",
+  "short_name": "{{#built}}Midyaf Tickets{{/built}}{{^built}}تذاكر {{ar}}{{/built}}",
+  "description": "التذاكر الداخلية لموظفي فروع {{ar}}",
+  "lang": "ar",
+  "dir": "auto",
+  "start_url": "/tickets/",
+  "scope": "/tickets/",
+  "display": "standalone",
+  "background_color": "#f4f2ed",
+  "theme_color": "#243261",
+  "icons": [
+    {
+      "src": "{{#icon}}{{icon}}{{/icon}}{{^icon}}/tickets/icon-192.png{{/icon}}",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "{{#icon}}{{icon}}{{/icon}}{{^icon}}/tickets/icon-512.png{{/icon}}",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

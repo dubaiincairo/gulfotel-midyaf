@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دليل الاستقبال | {{ar}}</title>
+<meta name="description" content="دليل موظفي الاستقبال لنظام الواتساب الموحّد في {{ar}}.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#182349">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{en}} | {{ar}}">
+<meta property="og:title" content="دليل الاستقبال | منصة الواتساب الموحّدة">
+<meta property="og:description" content="دليل موظفي الاستقبال لنظام الواتساب الموحّد في {{ar}}: الدخول، استلام المحادثات، الردود الجاهزة.">
+<meta property="og:url" content="{{home}}/guide">
+{{#built}}<meta property="og:image" content="{{home}}/favicon-512x512.png">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="موظفا استقبال {{ar}} أمام شعار الفندق، مع عبارة: رسائل واتساب جميع الفروع في مكان واحد">
+{{/built}}{{^built}}{{#banner}}<meta property="og:image" content="{{home}}{{banner}}">
+{{/banner}}{{/built}}<meta property="og:locale" content="ar_SA">
+{{#built}}<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{home}}/favicon-512x512.png">
+{{/built}}<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Noto+Kufi+Arabic:wght@600;800&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+  /* Layout: navy masthead with the bilingual wordmark lockup → floating access card → sticky scrollable section bar → gold-railed steps, each step a list-group of separated rows → navy rules card. */
+  :root {
+    color-scheme: light;
+    --bg: #f4f2ed;
+    --surface: #ffffff;
+    --surface-2: #eef1f7;
+    --ink: #1a2240;
+    --muted: #5d6781;
+    --navy: #243261;
+    --navy-deep: #182349;
+    --navy-ink: #ffffff;
+    --link: #243261;        /* text accent: navy on light surfaces */
+    --gold: #c3a265;
+    --gold-soft: #f1e7d0;
+    --line: #e1ddd3;
+    --green: #1f9d55; --green-strong: #15803d;   /* strong: white text ≥ 4.5:1 */
+    --line-strong: #a39d90;                      /* control boundaries */
+    --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 22px;
+    --amber-bg: #fbf3e2; --amber-line: #e3c98a;
+    --shadow: 0 18px 40px -24px rgba(24, 35, 73, .45);
+    --bar-bg: rgba(244, 242, 237, .86);
+    --font-display: "Noto Kufi Arabic", "IBM Plex Sans Arabic", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0e1424; --surface: #161d31; --surface-2: #1e2742; --ink: #edf0f8; --muted: #a3adc6;
+      --navy: #2c3d78; --navy-deep: #0a1023; --navy-ink: #f4f6fb; --link: #a9bdf5; --gold: #d6bb7f; --gold-soft: #35301f;
+      --line: #273150; --line-strong: #4a577a; --green: #43c47e; --green-strong: #15803d; --amber-bg: #2a2412; --amber-line: #7a6430;
+      --shadow: 0 18px 40px -24px rgba(0, 0, 0, .8); --bar-bg: rgba(14, 20, 36, .86);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0e1424; --surface: #161d31; --surface-2: #1e2742; --ink: #edf0f8; --muted: #a3adc6;
+    --navy: #2c3d78; --navy-deep: #0a1023; --navy-ink: #f4f6fb; --link: #a9bdf5; --gold: #d6bb7f; --gold-soft: #35301f;
+    --line: #273150; --line-strong: #4a577a; --green: #43c47e; --green-strong: #15803d; --amber-bg: #2a2412; --amber-line: #7a6430;
+    --shadow: 0 18px 40px -24px rgba(0, 0, 0, .8); --bar-bg: rgba(14, 20, 36, .86);
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 76px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.8 var(--font-body); }
+  a { color: var(--link); }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 3px; border-radius: var(--r-sm); }
+  .skip { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 20; background: var(--surface); color: var(--link); padding: 10px 14px; border-radius: var(--r-md);
+    border: 1.5px solid var(--line-strong); font-weight: 700; text-decoration: none; transform: translateY(-200%); transition: transform .2s; }
+  .skip:focus { transform: none; }
+  .wrap { max-width: 680px; margin: 0 auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+  /* ---------- Masthead ---------- */
+  .mast { position: relative; overflow: hidden; background: var(--navy-deep); color: var(--navy-ink);
+    background-image:
+      radial-gradient(60% 80% at 100% 0%, rgba(195,162,101,.22), transparent 70%),
+      radial-gradient(50% 60% at 0% 100%, rgba(255,255,255,.06), transparent 70%); }
+  .mast::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image:
+      repeating-linear-gradient(45deg, rgba(255,255,255,.045) 0 1px, transparent 1px 28px),
+      repeating-linear-gradient(-45deg, rgba(255,255,255,.045) 0 1px, transparent 1px 28px);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), transparent 85%); mask-image: linear-gradient(to bottom, rgba(0,0,0,.9), transparent 85%); }
+  .mast::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold) 30%, var(--gold) 70%, transparent); opacity: .8; }
+  .mast .in { position: relative; padding-block: 30px 108px; }
+  .lockup { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0 0 30px; }
+  /* both marks cropped to their drawn bounds and given the same drawn width */
+  .lockup .ar, .lockup .en { width: 146px; height: auto; max-height: 72px; object-fit: contain; flex: none; }
+  @media (min-width: 520px) { .lockup .ar, .lockup .en { width: 184px; } }
+  .lockup .sep { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(195,162,101,0), rgba(195,162,101,.7), rgba(195,162,101,0)); min-width: 16px; }
+  .badge { display: inline-flex; align-items: center; gap: 8px; border: 1px solid rgba(195,162,101,.75); color: var(--gold);
+    border-radius: 999px; padding: 6px 14px; font: 600 .86rem/1.2 var(--font-body); margin: 0 0 14px; background: rgba(195,162,101,.08); }
+  .badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); display: inline-block; }
+  .mast h1 { font: 800 clamp(1.8rem, 6.4vw, 2.5rem)/1.3 var(--font-display); margin: 0 0 12px; text-wrap: balance; }
+  .mast .lead { margin: 0; max-width: 36ch; color: rgba(244,246,251,.84); font-size: 1.04rem; }
+  .mast .meta { margin: 16px 0 0; font-size: .82rem; color: rgba(244,246,251,.6); letter-spacing: .04em; direction: ltr; text-align: start; unicode-bidi: isolate; }
+
+  /* ---------- Access card ---------- */
+  .start { position: relative; z-index: 2; margin-top: -86px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--r-xl); box-shadow: var(--shadow); padding: 20px; }
+  .start h2 { font: 700 .95rem/1.4 var(--font-display); color: var(--muted); margin: 0 0 14px; display: flex; align-items: center; gap: 10px; }
+  .start h2::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .addr { display: flex; align-items: center; gap: 10px; background: var(--surface-2); border-radius: var(--r-lg); padding: 12px 10px 12px 14px; }
+  .addr .txt { flex: 1; min-width: 0; }
+  .addr .label { font-size: .82rem; color: var(--muted); display: block; line-height: 1.4; }
+  .addr .label .ui { color: var(--link); white-space: nowrap; }
+  .addr .url { font: 500 1.08rem/1.3 var(--font-mono); direction: ltr; unicode-bidi: isolate; display: block; color: var(--ink); overflow-wrap: anywhere; margin-top: 2px; }
+  .copy { flex: none; font: 600 .86rem/1 var(--font-body); background: var(--navy); color: var(--navy-ink); border: 0; border-radius: var(--r-md);
+    width: 92px; height: 44px; padding: 0; cursor: pointer; text-align: center; white-space: nowrap; transition: background .3s; }
+  .copy:active { filter: brightness(1.1); }
+  .copy.ok { background: var(--green-strong); }
+  .stores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; direction: ltr; }
+  /* store buttons follow the page system: card surface, hairline, navy monochrome marks, gold on hover */
+  .store { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 12px; text-decoration: none; min-width: 0;
+    background: var(--surface); color: var(--ink); border: 1.5px solid var(--line-strong); border-radius: var(--r-md);
+    font-family: var(--font-body); transition: transform .2s var(--ease), border-color .2s, box-shadow .2s; }
+  .store:hover { transform: translateY(-1px); border-color: var(--gold); box-shadow: 0 10px 20px -16px rgba(24,35,73,.5); }
+  .store svg { height: 20px; width: auto; flex: none; fill: var(--link); }   /* both glyphs cropped to their drawn bounds → same optical height */
+  .store .t { display: flex; flex-direction: column; line-height: 1.15; text-align: left; min-width: 0; }
+  .store small { font-size: .58rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  .store b { font-size: .98rem; font-weight: 700; color: var(--ink); white-space: nowrap; }
+  @media (max-width: 360px) { .stores { grid-template-columns: 1fr; } }
+
+  /* ---------- Sticky section bar ---------- */
+  .barwrap { position: sticky; top: 0; z-index: 5; margin: 18px -16px 0; padding: 10px 0; background: var(--bar-bg);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid transparent; transition: border-color .25s; }
+  .barwrap.stuck { border-bottom-color: var(--line); }
+  .bar { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; -ms-overflow-style: none;
+    padding: 0 16px; -webkit-overflow-scrolling: touch; }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar a { flex: none; scroll-snap-align: start; text-decoration: none; font-size: .88rem; font-weight: 600; color: var(--link);
+    background: var(--surface-2); border: 1px solid transparent; border-radius: 999px; padding: 0 14px; min-height: 40px; display: inline-flex; align-items: center; white-space: nowrap;
+    transition: background .25s, color .25s, border-color .25s; }
+  .bar a.active { background: var(--navy); color: var(--navy-ink); }
+  .bar a:hover:not(.active) { border-color: var(--gold); }
+
+  /* ---------- Steps rail ---------- */
+  .steps { position: relative; margin-top: 22px; padding-inline-start: 58px; }
+  .steps::before { content: ""; position: absolute; top: 24px; bottom: 30px; inset-inline-start: 22px; width: 2px;
+    background: linear-gradient(var(--gold), var(--line)); transform-origin: top; }
+  .step { position: relative; padding: 2px 0 34px; }
+  .num { position: absolute; inset-inline-start: -58px; top: 0; width: 46px; height: 46px; border-radius: 50%;
+    background: var(--surface); border: 2px solid var(--gold); color: var(--link); display: grid; place-items: center;
+    font: 700 1.05rem/1 var(--font-body); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 6px var(--bg); }
+  .step h2 { font: 800 1.3rem/1.4 var(--font-display); margin: 7px 0 6px; text-wrap: balance; }
+  .step .sub { margin: 0 0 14px; color: var(--muted); font-size: .98rem; }
+  .step p { margin: 0 0 10px; }
+
+  /* list group: each inner step is its own separated row */
+  .list { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; margin: 0 0 14px; }
+  .item { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: start; padding: 13px 16px; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item .k { width: 30px; height: 30px; border-radius: 50%; background: var(--surface-2); color: var(--link); display: grid; place-items: center;
+    font: 700 .9rem/1 var(--font-body); font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .item .k.dot::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+  .item .b { min-width: 0; }
+  .item .b p { margin: 0; }
+  .item .b small { display: block; color: var(--muted); font-size: .9rem; margin-top: 2px; }
+
+  .ui { font-family: var(--font-body); font-weight: 700; direction: ltr; unicode-bidi: isolate; color: var(--link); }
+  code { font: 500 .92em/1.5 var(--font-mono); background: var(--surface-2); color: var(--link); padding: 2px 8px; border-radius: var(--r-sm);
+    direction: ltr; unicode-bidi: isolate; display: inline-block; }
+  .note { background: var(--amber-bg); border: 1px solid var(--amber-line); border-radius: var(--r-lg); padding: 12px 14px; margin: 0; display: flex; gap: 10px; }
+  .note .i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--gold); color: #1a2240; font-weight: 800; font-size: .9rem;
+    display: grid; place-items: center; margin-top: 4px; }
+  .note p { margin: 0; }
+
+  /* Online pill */
+  .status { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 132px; border: 1.5px solid var(--line-strong); background: var(--surface-2); border-radius: 999px;
+    padding: 8px 18px 8px 14px; font: 700 .95rem/1.2 var(--font-body); color: var(--ink); direction: ltr; unicode-bidi: isolate; vertical-align: middle; box-shadow: 0 1px 0 rgba(24,35,73,.06); }
+  .status i { width: 10px; height: 10px; border-radius: 50%; background: var(--green); position: relative; flex: none; }
+  .status i::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid var(--green); opacity: .5; animation: pulse 2.2s ease-out 8; }
+  @keyframes pulse { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
+
+  /* inbox tabs: one row per tab, chip styled like the app's tab */
+  .tabs .item { grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
+  .tag { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 100px; font: 700 .84rem/1 var(--font-body); direction: ltr; unicode-bidi: isolate;
+    color: var(--link); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 9px 12px 9px 10px; white-space: nowrap; }
+  .tag svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* canned replies */
+  .replies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+  .rep { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; min-width: 0; }
+  .rep.wide { grid-column: 1 / -1; }
+  .rep .what { display: block; font-weight: 700; font-size: .95rem; margin: 0 0 8px; }
+  .rep code { margin: 0 0 6px 6px; font-size: .86rem; }
+  @media (max-width: 420px) { .replies { grid-template-columns: 1fr; } }
+
+  /* rules */
+  .rules { position: relative; overflow: hidden; background: var(--navy); color: var(--navy-ink); border-radius: var(--r-xl); padding: 24px 22px 18px; margin-top: 4px; }
+  .rules::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 4px; background: var(--gold); }
+  .rules h2 { font: 800 1.25rem/1.4 var(--font-display); margin: 0 0 12px; }
+  .rules .item { grid-template-columns: 22px 1fr; padding: 11px 0; border-top-color: rgba(255,255,255,.14); }
+  .rules .item .k { width: 22px; height: 22px; background: transparent; margin-top: 6px; }
+  .rules .item .k.dot::before { width: 9px; height: 9px; }
+  .rules .ui, .rules code { color: #f1e7d0; }
+
+  footer { text-align: center; color: var(--muted); font-size: .88rem; padding: 34px 16px 30px; }
+  footer .wm { width: 124px; height: auto; color: var(--link); display: block; margin: 0 auto 12px; opacity: .9; }
+  footer a { color: var(--link); font-weight: 600; text-decoration: none; }
+
+  /* ---------- Motion ---------- */
+  .rise { animation: rise .6s var(--ease) both; }
+  .d1 { animation-delay: .06s } .d2 { animation-delay: .12s } .d3 { animation-delay: .18s } .d4 { animation-delay: .24s } .d5 { animation-delay: .32s }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  /* Scroll-driven: each section rises as it scrolls into view, the gold rail draws with the reading position,
+     the masthead content drifts and fades as it leaves. Browsers without scroll timelines get the observer fallback. */
+  @keyframes rise-in { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+  @keyframes draw { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes drift { to { transform: translateY(70px); opacity: 0; } }
+  @supports (animation-timeline: view()) {
+    .sda .reveal { animation: rise-in linear both; animation-timeline: view(); animation-range: entry 0% entry 55%; }
+    .sda .steps::before { animation: draw linear both; animation-timeline: view(); animation-range: entry 0% exit 100%; }
+    .sda .mast .in { animation: drift linear both; animation-timeline: scroll(root); animation-range: 0 70vh; }
+    .sda .mast .in > .rise { animation-fill-mode: both; }
+  }
+  /* Extra scroll-driven detail: rows slide in, step markers pop, big numbers spin into place, reply chips fade in. */
+  @keyframes row-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.35); } 70% { opacity: 1; transform: scale(1.14); } 100% { opacity: 1; transform: scale(1); } }
+  @keyframes spin-in { from { opacity: 0; transform: scale(.55) rotate(-120deg); } to { opacity: 1; transform: none; } }
+  @keyframes chip-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @supports (animation-timeline: view()) {
+    .sda .item { animation: row-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+    .sda .item .k, .sda .item .tag { animation: pop linear both; animation-timeline: view(); animation-range: entry 10% entry 60%; }
+    .sda .num { animation: spin-in linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+    .sda .rep { animation: row-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+    .sda .note { animation: row-in linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
+  }
+  .js .reveal { opacity: 0; transform: translateY(16px); transition: opacity .7s var(--ease), transform .7s var(--ease); }
+  .js .reveal.in { opacity: 1; transform: none; }
+  .js .steps::before { transform: scaleY(0); transition: transform 1.4s var(--ease) .2s; }
+  .js .steps.in::before { transform: scaleY(1); }
+  @media (prefers-reduced-motion: reduce) {
+    .rise, .js .reveal, .js .steps::before, .status i::after, .sda .reveal, .sda .steps::before, .sda .mast .in,
+    .sda .item, .sda .item .k, .sda .item .tag, .sda .num, .sda .rep, .sda .rep code, .sda .note { animation: none; transition: none; opacity: 1; transform: none; }
+    html { scroll-behavior: auto; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#login">تخطّي إلى الخطوات</a>
+
+<header class="mast">
+  <div class="wrap in">
+    <div class="lockup rise">
+      <img class="ar" src="/brand-assets/midyaf/wordmark-ar.svg" alt="{{ar}}">
+      {{#built}}<span class="sep" aria-hidden="true"></span>
+      <img class="en" src="/brand-assets/midyaf/wordmark-en.svg" alt="{{en}}">{{/built}}
+    </div>
+    <p class="badge rise d1"><i></i>نظام الواتساب الموحّد</p>
+    <h1 class="rise d2">دليل موظفي الاستقبال</h1>
+    <p class="lead rise d3">رسائل واتساب جميع الفروع توصل لنظام الواتساب الموحّد، وكل موظف يشوف محادثات فرعه فقط. أسماء الأزرار بالإنجليزي مثل ما تظهر لك في التطبيق.</p>
+    <p class="meta rise d4">{{legal_en}}</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="start rise d5" aria-labelledby="start-h">
+    <h2 id="start-h">ابدأ من هنا</h2>
+    <div class="addr">
+      <div class="txt">
+        <span class="label">رابط منصة الواتساب الموحدة</span>
+        <span class="url" id="server-url">{{host}}</span>
+      </div>
+      <button class="copy" type="button" id="copy-btn" data-copy="{{home}}">نسخ</button>
+    </div>
+    <div class="stores">
+      <a class="store" href="https://apps.apple.com/app/chatwoot/id1495796682" aria-label="Download on the App Store">
+        <svg viewBox="3.34 2.84 15.6 18.78" aria-hidden="true" class="ap"><path d="M16.37 12.64c.03 2.9 2.54 3.86 2.57 3.87-.02.07-.4 1.38-1.32 2.73-.8 1.17-1.63 2.33-2.94 2.35-1.28.03-1.7-.76-3.16-.76s-1.93.74-3.14.79c-1.26.05-2.22-1.26-3.03-2.42-1.65-2.38-2.9-6.72-1.21-9.65.84-1.46 2.34-2.38 3.97-2.4 1.24-.03 2.41.83 3.16.83.76 0 2.18-1.03 3.67-.88.63.03 2.38.25 3.51 1.9-.09.06-2.1 1.23-2.08 3.64M13.95 5.9c.67-.81 1.12-1.94 1-3.06-.96.04-2.13.64-2.82 1.45-.62.72-1.16 1.87-1.01 2.97 1.07.08 2.17-.55 2.83-1.36"/></svg>
+        <span class="t"><small>Download on the</small><b>App Store</b></span>
+      </a>
+      <a class="store" href="https://play.google.com/store/apps/details?id=com.chatwoot.app" aria-label="Get it on Google Play">
+        <svg viewBox="1.22 0 21.55 24" aria-hidden="true" class="gp"><path d="M22.018 13.298l-3.919 2.218-3.515-3.493 3.543-3.521 3.891 2.202a1.49 1.49 0 0 1 0 2.594zM1.337.924a1.486 1.486 0 0 0-.112.568v21.017c0 .217.045.419.124.6l11.155-11.087L1.337.924zm12.207 10.065l3.258-3.238L3.45.195a1.466 1.466 0 0 0-.946-.179l11.04 10.973zm0 2.067l-11 10.933c.298.036.612-.016.906-.183l13.324-7.54-3.23-3.21z"/></svg>
+        <span class="t"><small>Get it on</small><b>Google Play</b></span>
+      </a>
+    </div>
+  </section>
+
+  <div class="barwrap" id="barwrap">
+    <nav class="bar" id="bar" aria-label="أقسام الدليل">
+      <a href="#login">الدخول</a><a href="#online">حالة الاتصال</a><a href="#inbox">استلام المحادثة</a><a href="#reply">الرد على الضيف</a><a href="#resolve">إنهاء المحادثة</a><a href="#rules">قواعد مهمة</a>
+    </nav>
+  </div>
+
+  <div class="steps" id="steps">
+    <section class="step reveal" id="login">
+      <span class="num" aria-hidden="true">1</span>
+      <h2>أول مرة: الدخول</h2>
+      <p class="sub">خمس خطوات، مرة وحدة فقط.</p>
+      <div class="list">
+        <div class="item"><span class="k">1</span><div class="b"><p>افتح إيميل الدعوة من <b>{{en}}</b> واضغط الرابط، واختر كلمة مرور.</p><small>ما وصلتك الدعوة أو ما سجّلت كلمة مرور؟ اضغط <span class="ui">Forgot password</span> في صفحة الدخول.</small></div></div>
+        <div class="item"><span class="k">2</span><div class="b"><p>حمّل تطبيق <span class="ui">Chatwoot</span> من الأزرار فوق (هو التطبيق الرسمي للنظام).</p></div></div>
+        <div class="item"><span class="k">3</span><div class="b"><p>افتح التطبيق، وفي خانة <span class="ui">Installation URL</span> الصق رابط المنصة.</p><small>الرابط موجود فوق مع زر نسخ.</small></div></div>
+        <div class="item"><span class="k">4</span><div class="b"><p>ادخل بإيميلك {{#maildomain}}<code>...@{{maildomain}}</code>{{/maildomain}} وكلمة المرور.</p></div></div>
+        <div class="item"><span class="k">5</span><div class="b"><p>اسمح بالإشعارات (<span class="ui">Notifications</span>) عشان توصلك رسائل الضيوف.</p><small>ومن الكمبيوتر تفتح النظام على نفس الرابط من المتصفح.</small></div></div>
+      </div>
+    </section>
+
+    <section class="step reveal" id="online">
+      <span class="num" aria-hidden="true">2</span>
+      <h2>بداية الدوام: خلّ حالتك متصل</h2>
+      <p class="sub">أهم خطوة في اليوم.</p>
+      <div class="list">
+        <div class="item"><span class="k dot"></span><div class="b"><p>اضغط على صورتك في التطبيق واختر <span class="status"><i></i>Online</span></p></div></div>
+        <div class="item"><span class="k dot"></span><div class="b"><p>في نهاية الدوام اختر <span class="ui">Offline</span>.</p></div></div>
+      </div>
+      <div class="note"><span class="i">!</span><p>إذا ما كنت <span class="ui">Online</span> ما توصلك المحادثات الجديدة تلقائيًا.</p></div>
+    </section>
+
+    <section class="step reveal" id="inbox">
+      <span class="num" aria-hidden="true">3</span>
+      <h2>كيف توصلك المحادثة</h2>
+      <p class="sub">الضيف يختار الفرع من القائمة، والنظام يحوّله لفريق فرعك، وغالبًا يسندها لك مباشرة إذا كنت <span class="ui">Online</span>.</p>
+      <div class="list tabs">
+        <div class="item"><span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>Mine</span><div class="b"><p>المحادثات المسندة لك</p><small>هنا شغلك اليومي.</small></div></div>
+        <div class="item"><span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13l2.6-7h12.8L21 13v6H3z"/><path d="M3 13h5l1.5 3h5L16 13h5"/></svg>Unassigned</span><div class="b"><p>محادثات فرعك اللي ما أحد استلمها بعد</p><small>افتحها واضغط <span class="ui">Assign to me</span>، أو ابدأ بالرد وتنسند لك تلقائيًا.</small></div></div>
+        <div class="item"><span class="tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>All</span><div class="b"><p>كل محادثات فرعك</p><small>للمتابعة والاطلاع.</small></div></div>
+      </div>
+    </section>
+
+    <section class="step reveal" id="reply">
+      <span class="num" aria-hidden="true">4</span>
+      <h2>الرد على الضيف</h2>
+      <p class="sub">اكتب الرد تحت واضغط إرسال. الضيف يستلمه على واتساب من رقم {{ar}}.</p>
+      <div class="list">
+        <div class="item"><span class="k dot"></span><div class="b"><p><b>ردود جاهزة:</b> اكتب <code>/</code> في خانة الرد ثم اختر من القائمة تحت.</p></div></div>
+        <div class="item"><span class="k dot"></span><div class="b"><p><b>ملاحظة داخلية</b> ما يشوفها الضيف: اختر <span class="ui">Private Note</span> بدل <span class="ui">Reply</span>.</p></div></div>
+        <div class="item"><span class="k dot"></span><div class="b"><p>تحتاج زميل من فرع ثاني؟ في الملاحظة الداخلية اكتب <code>@</code> واسمه.</p></div></div>
+      </div>
+      <div class="replies">
+        <div class="rep"><span class="what">مواعيد الدخول والخروج</span><code>/checkin</code></div>
+        <div class="rep"><span class="what">المواقف</span><code>/parking</code></div>
+        <div class="rep wide"><span class="what">رابط حجز الفرع: اكتب واختر الفرع</span><code>/book-</code></div>
+        <div class="rep wide"><span class="what">موقع {{ar}}</span><code>/book</code></div>
+      </div>
+      <div class="note"><span class="i">!</span><p>قاعدة واتساب: بعد <b>24 ساعة</b> من آخر رسالة من الضيف ما تقدر ترسل رد عادي. رد بسرعة.</p></div>
+    </section>
+
+    <section class="step reveal" id="resolve">
+      <span class="num" aria-hidden="true">5</span>
+      <h2>إنهاء المحادثة</h2>
+      <p class="sub">لما تخلص مع الضيف.</p>
+      <div class="list">
+        <div class="item"><span class="k dot"></span><div class="b"><p>اضغط <span class="ui">Resolve</span> ✓ ويوصل الضيف طلب تقييم للخدمة.</p></div></div>
+        <div class="item"><span class="k dot"></span><div class="b"><p>إذا كتب الضيف مرة ثانية بعدين، تبدأ محادثة جديدة ويطلع له اختيار الفرع من جديد.</p></div></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="rules reveal" id="rules">
+    <h2>قواعد مهمة</h2>
+    <div class="item"><span class="k dot"></span><div class="b"><p>كل المحادثات <b>محفوظة ويراجعها المشرف</b> لضمان جودة الخدمة.</p></div></div>
+    <div class="item"><span class="k dot"></span><div class="b"><p>لا ترسل كلمات مرور أو بيانات بطاقات في المحادثة أبدًا.</p></div></div>
+    <div class="item"><span class="k dot"></span><div class="b"><p>مشكلة في الدخول أو التطبيق؟ تواصل مع المشرف.</p></div></div>
+  </section>
+</main>
+
+<footer>
+  <img class="wm" src="/brand-assets/midyaf/logo.svg" alt="">
+  {{legal_en}} · <a href="{{home}}">{{host}}</a>
+</footer>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var sda = window.CSS && CSS.supports && CSS.supports('animation-timeline: view()');
+  if (!reduce && sda) {
+    root.classList.add('sda');
+  } else if (!reduce && 'IntersectionObserver' in window) {
+    root.classList.add('js');
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+    document.querySelectorAll('.reveal, .steps').forEach(function (el) { io.observe(el); });
+    // Safety net: whatever the observer missed is shown after 3 s, so no content can stay hidden.
+    setTimeout(function () { document.querySelectorAll('.reveal, .steps').forEach(function (el) { el.classList.add('in'); }); }, 3000);
+  }
+
+  // Sticky bar: shadow line when stuck, active chip follows the section in view, chip scrolls into view.
+  var barwrap = document.getElementById('barwrap'), bar = document.getElementById('bar');
+  var links = Array.prototype.slice.call(bar.querySelectorAll('a'));
+  var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); });
+  function setActive(i) {
+    links.forEach(function (a, j) { a.classList.toggle('active', i === j); });
+    var a = links[i]; if (!a) return;
+    var left = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
+    if (bar.scrollTo) bar.scrollTo({ left: left, behavior: reduce ? 'auto' : 'smooth' }); else bar.scrollLeft = left;
+  }
+  function onScroll() {
+    barwrap.classList.toggle('stuck', barwrap.getBoundingClientRect().top <= 0);
+    var y = window.scrollY + 90, idx = -1;
+    sections.forEach(function (s, i) { if (s && (s.getBoundingClientRect().top + window.scrollY) <= y) idx = i; });
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) idx = sections.length - 1;
+    if (idx >= 0) setActive(idx); else { links.forEach(function (a) { a.classList.remove('active'); }); if (bar.scrollTo) bar.scrollTo({ left: 0, behavior: reduce ? 'auto' : 'smooth' }); else bar.scrollLeft = 0; }
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  onScroll();
+
+  // Copy the platform address.
+  var btn = document.getElementById('copy-btn');
+  var text = btn.getAttribute('data-copy');
+  function done() { btn.textContent = 'تم النسخ ✓'; btn.classList.add('ok'); setTimeout(function () { btn.textContent = 'نسخ'; btn.classList.remove('ok'); }, 1800); }
+  function fallback() {
+    var r = document.createRange(); r.selectNodeContents(document.getElementById('server-url'));
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+    try { document.execCommand('copy'); done(); } catch (e) { btn.textContent = 'حدّد وانسخ'; }
+  }
+  btn.addEventListener('click', function () {
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+  });
+})();
+</script>
+</body>
+</html>

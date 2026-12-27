@@ -1,0 +1,133 @@
+# Made by suite/import.py. The web server inside Midyaf: which address goes to the app, the menu bot or a page.
+# TLS and the public name are handled by the web server of the machine, in front of this one.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(midyaf_app) {
+	encode zstd gzip
+
+	# Private system: never indexed (header on every response + robots.txt Disallow: / ; the app pages also carry a robots meta tag)
+	header X-Robots-Tag "noindex, nofollow, noarchive, nosnippet"
+	@robots path /robots.txt
+	handle @robots {
+		root * /srv/site
+		file_server
+	}
+
+	# Pages that carry the company's name: Chatwoot writes it in, from the page «شكل النظام» (patches/midyaf_pages.rb). The marks {{…}} in site/ are
+	# never served as they are; pictures, styles and libraries of these pages still come from the blocks below.
+	@named path /privacy /privacy/ /guide /guide/ /help/ /help/index.html /help/guide.js /help/content.ar.json /help/content.en.json /meet/ /meet/index.html /meet/meet.js /tickets/manifest.webmanifest /tickets-portal/*
+	handle @named {
+		reverse_proxy rails:3000
+	}
+	@namedapps {
+		path /call/* /tickets/*
+		not path *.png *.jpg *.svg *.webp *.css *.js *.woff2
+	}
+	handle @namedapps {
+		reverse_proxy rails:3000
+	}
+
+	# Public privacy policy (Meta app settings: Privacy Policy URL + data deletion URL #delete)
+	@privacy path /privacy /privacy/
+	handle @privacy {
+		root * /srv/site
+		rewrite * /privacy.html
+		file_server
+	}
+
+	# Receptionist guide (Arabic, mobile page) to share with staff
+	@guide path /guide /guide/
+	handle @guide {
+		root * /srv/site
+		rewrite * /guide.html
+		file_server
+	}
+
+	# Staff guide, Arabic and English: /help/ = site/help. Every link to Chatwoot's own help pages leads here (patches/vueapp.html.erb).
+	@helpbare path /help
+	redir @helpbare /help/ 308
+	@help path /help/*
+	handle @help {
+		root * /srv/site
+		header X-Robots-Tag "noindex, nofollow"
+		# pictures and files asked for with ?v=… never change under that name, so browsers keep them
+		@kept query v=*
+		@fresh not query v=*
+		header @kept Cache-Control "public, max-age=31536000, immutable"
+		header @fresh Cache-Control "no-cache"
+		file_server
+	}
+
+	# Midyaf Tickets, two separate pages on one ticket system (site/blue-ticket/README.md). Their API is the bot.
+	# /tickets/ = the stand-alone app (site/blue-ticket/app); /tickets-portal/ = the version embedded in the chat system (site/blue-ticket/portal).
+	@ticketsbare path /tickets
+	redir @ticketsbare /tickets/ 308
+	@tickets path /tickets/*
+	handle @tickets {
+		uri strip_prefix /tickets
+		root * /srv/site/blue-ticket/app
+		header X-Robots-Tag "noindex, nofollow"
+		header / Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+	@ticketsportal path /tickets-portal/*
+	handle @ticketsportal {
+		root * /srv/site/blue-ticket/portal
+		header X-Robots-Tag "noindex, nofollow"
+		header Cache-Control "no-cache"
+		rewrite * /index.html
+		file_server
+	}
+
+	# Video calls with screen sharing: /call/ = site/call (the room is behind the #). Its API is the bot (bot/src/calls.ts).
+	@callbare path /call
+	redir @callbare /call/ 308
+	@call path /call/*
+	handle @call {
+		root * /srv/site
+		header X-Robots-Tag "noindex, nofollow"
+		header Referrer-Policy "no-referrer"
+		header Permissions-Policy "camera=(self), microphone=(self), display-capture=(self)"
+		header Cache-Control "no-cache"
+		try_files {path} /call/index.html
+		file_server
+	}
+
+	# Video meetings on LiveKit: /meet/ = site/meet (the meeting is behind the #). Its API is Chatwoot (patches/midyaf_meet.rb).
+	@meetbare path /meet
+	redir @meetbare /meet/ 308
+	@meet path /meet/*
+	handle @meet {
+		root * /srv/site
+		header X-Robots-Tag "noindex, nofollow"
+		header Referrer-Policy "no-referrer"
+		header Permissions-Policy "camera=(self), microphone=(self), display-capture=(self), speaker-selection=(self), screen-wake-lock=(self)"
+		@meetlib path /meet/lib/*
+		header @meetlib Cache-Control "public, max-age=604800"
+		@meetpage not path /meet/lib/*
+		header @meetpage Cache-Control "no-cache"
+		file_server
+	}
+
+	# Menu bot webhook (Chatwoot → bot). The bot rejects anything not signed by Chatwoot.
+	handle /midyaf-bot/* {
+		reverse_proxy bot:3100 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy rails:3000
+	}
+}
+
+:80 {
+	import midyaf_app
+}
