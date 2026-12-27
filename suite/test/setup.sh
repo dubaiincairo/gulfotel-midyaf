@@ -13,6 +13,7 @@ dc() { docker compose -f "$DIR/compose.yml" --env-file "$DIR/.env" "$@"; }
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H 'Host: test.midyaf.gulfotel.online' -H 'X-Forwarded-Proto: https' "http://127.0.0.1:3302$1"; }
 
 [ "$(id -u)" = 0 ] || die "run as root"
+[ ! -e "$DIR/coolify-uuid" ] || die "Coolify holds this copy now; running this again would start a second database on the same storage"
 [ -f "$SRC/test/compose.yml" ] || die "clone the repository to $DIR/src first"
 if [ -z "$(docker ps -q -f name=midyaf-test-door)" ] && ss -ltnH | grep -q ':3302 '; then die "port 3302 is already used"; fi
 [ "$(free -m | awk '/^Mem:/{print $7}')" -ge 1800 ] || [ -n "$(docker ps -q -f name=midyaf-test-rails)" ] || die "less than 1.8 GB of memory is free"
@@ -33,15 +34,16 @@ echo "2/5 images"
 
 echo "3/5 database, clean base, invented hotel, start"
 dc up -d postgres redis > "$DIR/last-start.log" 2>&1 || die "the database did not start, see $DIR/last-start.log"
-if ! grep -q '^FIRST_RULES_FILE=' "$DIR/out/bot.env" 2> /dev/null; then
+if ! grep -q '^FIRST_RULES_FILE=' "$DIR/.env" "$DIR/out/bot.env" 2> /dev/null; then
   dc run --rm seed bundle exec rails db:chatwoot_prepare > "$DIR/last-migrate.log" 2>&1 || die "database set-up failed, see $DIR/last-migrate.log"
   for part in base sample; do
     dc run --rm seed bundle exec rails runner "/setup/$part.rb" > "$DIR/last-$part.log" 2>&1 || die "$part.rb failed, see $DIR/last-$part.log"
   done
   chmod 600 "$DIR/out/bot.env"; chmod 644 "$DIR/out/first-rules.json"
 fi
+"$DIR/update.sh" settings
 dc up -d > "$DIR/last-start.log" 2>&1 || die "the containers did not start, see $DIR/last-start.log"
-for _ in $(seq 60); do [ "$(code /api)" = 200 ] && up=1 && break; sleep 2; done
+for _ in $(seq 60); do [ "$(code /api)" = 200 ] && [ "$(code /midyaf-bot/tickets/me)" = 401 ] && up=1 && break; sleep 2; done
 [ "${up:-}" = 1 ] || die "the test copy does not answer on port 3302"
 # Never go online with the first-administrator page open, or with a way out to the internet.
 [ "$(code /installation/onboarding)" = 302 ] || die "the set-up page is still open"

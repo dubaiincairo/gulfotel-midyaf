@@ -70,8 +70,8 @@ services:
     <<: *common
     image: midyaf-test/bot:current
     pull_policy: never
-    env_file: [{ path: out/bot.env, required: false }]   # written by setup/base.rb, root only
-    environment: { TZ: Asia/Riyadh, CHATWOOT_URL: "http://rails:3000", FIRST_RULES_FILE: /setup/first-rules.json }
+    env_file: .env                      # its keys are made by setup/base.rb and added by `update.sh settings`
+    environment: { TZ: Asia/Riyadh, CHATWOOT_URL: "http://rails:3000" }
     volumes: ["bot:/data", "./out/first-rules.json:/setup/first-rules.json:ro"]
     mem_limit: 128m
   caddy:                                # which address goes to the app, the bot or a page (made by import.py)

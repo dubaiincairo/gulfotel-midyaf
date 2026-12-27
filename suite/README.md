@@ -27,6 +27,8 @@ change and commit it. The list of the client's words stays in the client's repos
 https://test.midyaf.gulfotel.online, on the Mumbai server in `/opt/midyaf-test`, port 3302. Set up with `test/setup.sh`; it then
 follows the branch it was cloned from (`test/update.sh`, every 5 minutes, log `/var/log/midyaf-test.log`). A commit that does not
 start is not kept. It has no way out to the internet, so it cannot reach a guest.
+All its settings are in one file, `/opt/midyaf-test/.env` (root only). Once Coolify holds it (file `coolify-uuid` there), `compose.yml` belongs
+to Coolify: a change of `test/compose.yml` here must be made there too, and the log says so.
 
 People: `khalid@`, `noura@`, `omar@` (administrators), `faisal@`, `reem@`, `yousef@`, `lama@` (reception), `majed@` (finance, tickets only),
 all `@test.midyaf.gulfotel.online`. One password for all, made on the server and kept only there: `SAMPLE_PASSWORD` in `/opt/midyaf-test/.env`.

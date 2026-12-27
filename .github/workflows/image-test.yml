@@ -2,7 +2,7 @@ name: Dashboard test image
 
 # The Midyaf test copy, https://test.midyaf.gulfotel.online, always one step ahead of live (docs/STAGES.md).
 # A push to the `test` branch builds ghcr.io/dubaiincairo/gulfotel-dashboard:test. The test copy on the
-# Gulfotel server picks it up within 5 minutes (deploy/test/update.sh). This file never writes the `live` tag.
+# Gulfotel server picks it up within 5 minutes (suite/test/update.sh). This file never writes the `live` tag.
 
 on:
   push:
