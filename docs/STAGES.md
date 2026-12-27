@@ -26,4 +26,4 @@ If a new test version does not start, the one before it comes back by itself. Lo
 ## The test copy
 
 How the test copy and the live one are installed, updated and backed up: `suite/README.md`. The live one takes a commit of `live` only after the test
-copy has run it, and copies the database first. The old Midyaf (root `Dockerfile`) was replaced on 2026-12-27.
+copy has run it, and copies the database first.

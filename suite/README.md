@@ -1,7 +1,7 @@
 # The new Midyaf
 
 The enhanced chat (built first for one client) without that client's name, logo, people, numbers or data. It is the base
-every new client starts from. The live Midyaf is installed from `live/`. The `Dockerfile` in the root is the old Midyaf, kept until it is deleted.
+every new client starts from. The live Midyaf is installed from `live/`.
 
 | Part | What it is |
 | --- | --- |
@@ -40,18 +40,14 @@ Caddyfile.
 
 ## The live Midyaf
 
-**Live since 27 December 2026**, steps 1 to 3 done; step 4 waits for the owner's yes. One program for every client at https://midyaf.gulfotel.online, in place of the old
-Midyaf (the `Dockerfile` in the root) and of the previous Jaras. Everything is in `live/`; each step needs the server lock, and the switch and the deletion each need
-the owner's own yes.
+**Live since 27 December 2026.** One program for every client at https://midyaf.gulfotel.online. The old Midyaf and the previous Jaras were deleted
+the same day, with the owner's yes. Final backup: `/var/backups/midyaf-final` on the server and `midyaf-final/` in the backup bucket. The one-time scripts
+that made the switch and the deletion are in the history (commit `e889058`, `suite/live/switch.sh` and `remove-old.sh`).
 
-| Step | Command on the server | What it does |
-| --- | --- | --- |
-| 1. Install beside the old one | clone branch `live` to `/opt/midyaf/src`, then `suite/live/setup.sh` | Own folder, new passwords, port 3304, daily backup, updates from branch `live`. Nobody sees it yet |
-| 2. Look | `suite/live/switch.sh check` | Changes nothing. Stops if the old Midyaf or the previous Jaras is no longer empty |
-| 3. Switch | `suite/live/switch.sh go` | Final backup (also off the server), the portal's key goes over unseen, both addresses lead to the new Midyaf. If they do not answer, it goes back by itself |
-| Way back | `suite/live/switch.sh back` | Both addresses lead to the old programs again |
-| 4. Clean up, days later | `suite/live/remove-old.sh check`, then `delete` | Deletes the old Midyaf and the previous Jaras. What Daftar and Minzar share with Jaras stays |
-
+- **Where:** `/opt/midyaf`, port 3304, held by Coolify since the same day (file `coolify-uuid`). Containers are named `<service>-<that id>`; from `/opt/midyaf`,
+  `docker compose exec rails …` finds them without the id. A change of `live/compose.yml` must be made in Coolify too; the log says so.
+- **Never again on this copy:** `live/setup.sh` (it refuses while `coolify-uuid` is there) and `compose.yml.before-coolify`: a second database on the same storage.
+  `setup.sh` is only for a new server. Address blocks: `live/Caddyfile.snippet`.
 - **Accounts:** account 1 is Gulfotel's own; every client's account is made, complete, when somebody of that company first comes in from the portal.
 - **Jaras** keeps its name and address: `jaras.gulfotel.online` sends people through the portal and opens the tickets inside Midyaf (the two-minute mark `midyaf_go`).
 - **Updates:** `test/update.sh` serves both sides. The live one takes a commit only after the test copy has run it, and copies the database first.
@@ -62,9 +58,6 @@ the owner's own yes.
   `MAILER_SENDER_EMAIL`.
 - **Backup:** `live/backup.sh` at 02:25 (database, files, the bot's data, settings) into the folder that the nightly backup takes off the server at 02:40. One client
   cannot be restored alone: all accounts are in one database.
-
-Rehearsed on throw-away copies, with the real old image and a copy of the server's Caddyfile: install, check, switch, way back, a block Caddy refuses, a restored backup,
-an update that waits for the test copy, the clean-up, and three people coming in at the same moment in a browser (Jaras on computer and phone, the Midyaf button).
 
 ## One program, an account for every hotel
 

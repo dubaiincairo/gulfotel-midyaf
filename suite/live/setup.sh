@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs the live Midyaf BESIDE the old one: own folder, passwords, database and port 3304. Nobody sees it before switch.sh.
+# Installs the live Midyaf on a new server: own folder, passwords, database and port 3304. Nobody sees it before its address block is in the Caddyfile.
 # Run as root while holding the server lock in PARALLEL.md. Safe to run again.
 #   git clone -q --depth 1 --branch live https://github.com/dubaiincairo/gulfotel-midyaf /opt/midyaf/src
 #   /opt/midyaf/src/suite/live/setup.sh            (TRIAL=yes DIR=…: a throw-away copy elsewhere)
@@ -57,4 +57,4 @@ unit midyaf "Midyaf: move to the newest commit of the branch live" $'OnBootSec=9
 unit midyaf-backup "Midyaf: daily backup, 15 minutes before the nightly copy that takes it off the server" $'OnCalendar=*-*-* 23:25:00 UTC\nPersistent=true' "$DIR/src/suite/live/backup.sh"
 systemctl daemon-reload
 systemctl enable --now midyaf.timer midyaf-backup.timer > /dev/null 2>&1
-echo "done: the new Midyaf runs on port 3304. It is online only after switch.sh."
+echo "done: the new Midyaf runs on port 3304. It is online once live/Caddyfile.snippet is in the Caddyfile."
