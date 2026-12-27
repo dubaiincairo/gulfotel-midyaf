@@ -10,6 +10,7 @@ ask = lambda do |co, over = {}|
              act: 'enter', jti: SecureRandom.hex, iat: now, exp: now + 60 }.merge(over)
   uri = URI("http://127.0.0.1:3000/gulfotel/sso/enter?t=#{JWT.encode(claims, key, 'HS256', { kid: 'check' })}")
   to = Net::HTTP.start(uri.host, uri.port) { |h| h.get(uri.request_uri, 'Host' => GulfotelPortalSso.audience, 'X-Forwarded-Proto' => 'https')['location'].to_s }
+  ActiveRecord::Base.connection.clear_query_cache # rails runner remembers answers; the server changed them meanwhile
   user = User.from_email("#{co}@example.com")
   puts "#{co} #{over.keys.join}: #{to.include?('sso_auth_token') ? 'in' : to[/notice=.*/] || to[0, 60]}, accounts of this person #{user ? user.account_ids : []}, accounts in all #{Account.count}"
 end
