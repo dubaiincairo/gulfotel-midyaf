@@ -150,8 +150,7 @@ leave = ->(co, who, over = {}) { web.call(:post, '/gulfotel/sso/leave', URI.enco
 ok['before: signed in', get[n_h, b.id, 'conversations'].code == '200' && door.call({ email: 'nada@example.com', password: 'Nada-check-1!' }).code == '200']
 ok['a wrong ticket is refused without a word', [leave.call('company-b', 'nada', act: 'enter'), leave.call('company-b', 'nada', aud: 'x'), leave.call('company-b', 'nada', exp: Time.now.to_i + 900), web.call(:post, '/gulfotel/sso/leave', 't=x', { 'Content-Type' => 'application/x-www-form-urlencoded' })].all? { |r| r.code == '401' && r.body.to_s.empty? }]
 ok['a leave ticket does not open the door', web.call(:get, "/gulfotel/sso/enter?t=#{ticket.call('company-b', 'nada', act: 'leave')}")['location'].include?('sso-failed')]
-ok['leaving another company changes nothing here', leave.call('company-c', 'nada').code == '200' && get[n_h, b.id, 'conversations'].code == '401' && AccountUser.exists?(account: b, user: nada), 'sessions end, membership stays']
-n_h = enter.call('company-b', 'nada', rl: 'member')
+ok['leaving another company changes nothing here', leave.call('company-c', 'nada').code == '200' && get[n_h, b.id, 'conversations'].code == '200' && AccountUser.exists?(account: b, user: nada)]
 same = { jti: SecureRandom.hex }
 r = leave.call('company-b', 'nada', same)
 ok['leave: {"ok":true}', r.code == '200' && JSON.parse(r.body) == { 'ok' => true }, "#{r.code} #{r.body}"]

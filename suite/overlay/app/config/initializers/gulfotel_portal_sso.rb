@@ -122,8 +122,10 @@ module GulfotelPortalSso
     user ||= User.from_email(claims['em'].to_s.downcase.strip)&.then { |u| u if u.custom_attributes.to_h['gulfotel_user_id'].blank? }
     return if user.nil? || user.type == 'SuperAdmin'
 
+    gone = AccountUser.find_by(account_id: account.id, user_id: user.id)
+    return unless gone || user.account_users.none? # never worked here, but works in another hotel: nothing to end
+
     ActiveRecord::Base.transaction do
-      gone = AccountUser.find_by(account_id: account.id, user_id: user.id)
       MidyafAccount.with(account) { gone.destroy! } if gone
       # Without a hotel left, the password opens nothing: see Gone below. A new ticket from the portal, or a hotel that adds them again, lifts it.
       user.custom_attributes = user.custom_attributes.to_h.merge(LEFT => Time.current.to_i)

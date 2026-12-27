@@ -8,6 +8,7 @@ every new client starts from. The live Midyaf is still built from the `Dockerfil
 | `app/`, `bot/`, `Caddyfile` | Made by `import.py`. **Never edit them by hand**: the next import writes them again |
 | `import.py`, `edits.py` | Copy the source, swap the client's words, take out its lists. Stops if a name, number, drawn logo or unseen picture is left |
 | `pictures.txt` | Pictures somebody looked at (a picture cannot be searched for a name) |
+| `hotels.patch` | One program, an account for every hotel: the places in `app/` and `bot/` where the source knows one hotel only. Made by `import.py … --save` |
 | `overlay/` | Midyaf's own icons and logos, and the way in from the Gulfotel portal |
 | `setup/base.rb` | The clean start for a new client: company, labels, ticket fields, inside channels, the two bots |
 | `setup/sample.rb` | An invented hotel. Test copy only |
@@ -61,3 +62,14 @@ administrator. **Never run `sample.rb`** there. `base.rb` makes no person except
 is made on the server. Branches, staff and channels are added on the settings pages.
 
 To keep in a backup: the storages `postgres`, `storage` (files) and `bot` (tickets and rules), and `.env`.
+
+## One program, an account for every hotel
+
+- A new company that comes in from the portal gets its own account, complete at once: tags, inner inboxes, its own two bots with their own
+  keys, its own ticket clerk (`overlay/app/config/initializers/midyaf_base.rb`). Nothing is installed or set by hand.
+- Every setting, answer, role, closing question, log line, meeting and ticket belongs to one account. Code asks `MidyafAccount.id`; when
+  no hotel is known it stops with an error, it never takes "the first one". What an older copy had saved belongs to its first hotel.
+- One bot program serves all: it asks the app for the list of hotels every minute (`/midyaf-inside/hotels`, signed, closed from outside) and
+  keeps each hotel's files apart (`/data/a<number>/`; the first hotel keeps its old place).
+- A person leaves: `POST /gulfotel/sso/leave` with a portal ticket of act `leave`. Membership, sessions, keys and open pages end; messages keep the name.
+- Checks: `node --test suite/test/bot/hotels.test.ts` (also run by every import) and `suite/test/hotels-check.rb`, on a throw-away copy only.
