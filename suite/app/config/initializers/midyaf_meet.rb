@@ -4,7 +4,7 @@
 # Page: deploy/site/meet/index.html (/meet/). Every meeting button opens it since the owner's yes (23 Dec 2026); /call/ + bot/src/calls.ts only
 # answer old links. This file keeps the LiveKit key, makes the meeting links, and lets people in:
 #   GET    /api/v1/accounts/:account_id/midyaf_meet          -> { configured, can_edit, … }
-#   POST   … { do: 'key', url, key, secret }  Super Admins: checked with LiveKit first, then stored encrypted      DELETE … -> removes it
+#   POST   … { do: 'key', url, key, secret }  administrators of the hotel: checked with LiveKit first, then stored encrypted for that hotel only      DELETE … -> removes it
 # Second version (owner, 24 Dec 2026: "very poor compared to google meet screens … add features"). Any signed-in staff member:
 #   GET    …/midyaf_meet/list              -> the meetings this person made or is invited to, with how many people are inside now (?quick=1: without)
 #   POST   … { do: 'room', title, at, minutes, people, ask }   a meeting now, a link for later or a planned meeting; colleagues get a message
@@ -32,21 +32,22 @@ module MidyafMeet
 
   module_function
 
-  def row
-    InstallationConfig.find_by(name: CONFIG)
+  # every hotel connects its own LiveKit account (owner, 27 Dec 2026: "the client should make this by himself for his accounts")
+  def row(account = nil)
+    MidyafAccount.row(CONFIG, account)
   end
 
-  def settings
-    (row&.value || {}).to_h.with_indifferent_access
+  def settings(account = nil)
+    (row(account)&.value || {}).to_h.with_indifferent_access
   end
 
   def crypt
     ActiveSupport::MessageEncryptor.new(Rails.application.key_generator.generate_key('midyaf meet key', 32), cipher: 'aes-256-gcm')
   end
 
-  # { url, key, secret } or nil
-  def access
-    s = settings
+  # { url, key, secret } of one hotel, or nil
+  def access(account = nil)
+    s = settings(account)
     return if s[:secret].blank?
 
     { url: s[:url], key: s[:key], secret: crypt.decrypt_and_verify(s[:secret]) }
@@ -55,9 +56,8 @@ module MidyafMeet
   end
 
   def save(url, key, secret)
-    config = row || InstallationConfig.new(name: CONFIG, locked: true)
-    config.value = { 'url' => url, 'key' => key, 'secret' => crypt.encrypt_and_sign(secret) }
-    config.save!
+    config = MidyafAccount.row!(CONFIG)
+    config.with_lock { MidyafAccount.put(config, { 'url' => url, 'key' => key, 'secret' => crypt.encrypt_and_sign(secret) }) }
   end
 
   def pass(access, grants, extra = {}, minutes: 10)
@@ -172,7 +172,7 @@ module MidyafMeet
   def mine(account, user, quick: false)
     all = book.select { |_, m| m['account'] == account.id && (m['by'] == user.id || Array(m['people']).include?(user.id)) && ends(m) > Time.now.to_i }
     names = account.users.where(id: all.values.pluck('by')).to_h { |u| [u.id, u.name] }
-    inside = all.any? && !quick ? counts(all.keys) : {}
+    inside = all.any? && !quick ? counts(all.keys, account.id) : {}
     all.map do |code, m|
       m.slice('title', 'at', 'minutes', 'people', 'ask', 'later', 'made').merge(room: code, by: { id: m['by'], name: names[m['by']] }, mine: m['by'] == user.id, now: inside["sb-#{code}"].to_i)
     end
@@ -187,8 +187,8 @@ module MidyafMeet
   end
 
   # people inside each meeting at this moment
-  def counts(codes)
-    a = access or return {}
+  def counts(codes, account)
+    a = access(account) or return {}
     answer = ask(a, 'ListRooms', { roomList: true }, { names: codes.first(200).map { |c| "sb-#{c}" } }, timeout: 4)
     answer.code == 200 ? Array(answer.parsed_response['rooms']).to_h { |r| [r['name'], r['num_participants'] || r['numParticipants']] } : {}
   rescue StandardError
@@ -236,7 +236,7 @@ module MidyafMeet
 
   def info(room)
     name, last, meeting = find(room)
-    base = { ends: last, now: counts([name.delete_prefix('sb-')])[name].to_i }
+    base = { ends: last, now: meeting ? counts([name.delete_prefix('sb-')], meeting['account'])[name].to_i : 0 }
     return base unless meeting # a link of the first version has nothing more to tell
 
     by = User.find_by(id: meeting['by'])
@@ -253,7 +253,7 @@ module MidyafMeet
     where, last, meeting = find(room)
     name = name.presence || user&.name
     user = nil unless meeting && meeting['account'] == account&.id
-    a = access or raise Failed, 'off'
+    a = (access(meeting['account']) if meeting) or raise Failed, 'off'
     raise Failed, 'full' if full?(a, where)
 
     waits = user.nil? && meeting && meeting['ask'] ? true : false
@@ -267,7 +267,7 @@ module MidyafMeet
   def host(account, room, what, who, track)
     where, _last, meeting = find(room)
     ours!(meeting, account)
-    a = access or raise Failed, 'off'
+    a = access(account) or raise Failed, 'off'
     admin = { roomAdmin: true, room: where }
     case what
     when 'mute' then said ask(a, 'MutePublishedTrack', admin, { room: where, identity: who.to_s, track_sid: track.to_s, muted: true })

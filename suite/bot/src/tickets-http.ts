@@ -29,7 +29,7 @@ function readBody(req: IncomingMessage, limit: number): Promise<string> {
 }
 
 export function createTicketsHandler(service: TicketService, store: TicketStore, chatwootUrl: string, accountId: number,
-  log: (m: string) => void = console.log) {
+  log: (m: string) => void = console.log, demo = false) {
   const header = (req: IncomingMessage, name: string) => {
     const v = req.headers[name];
     return Array.isArray(v) ? v[0] : v;
@@ -60,7 +60,7 @@ export function createTicketsHandler(service: TicketService, store: TicketStore,
         return send(res, 200, {
           account: accountId,
           name: user.name,
-          phone: store.phoneOf(user.id) ?? '',
+          phone: store.phoneOf(user.id) ?? (demo ? '966520000000' : ''), // a number nobody has; it is shown, never saved or written to
           hours: service.hoursNow(),
           role: ROLES[service.roleOf(user.id)].name,
           people: lists.people.map((p) => ({ id: p.id, name: p.ar, role: ROLES[service.roleOf(p.id)].name })),

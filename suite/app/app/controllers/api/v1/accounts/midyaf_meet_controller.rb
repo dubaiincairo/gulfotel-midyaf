@@ -33,7 +33,7 @@ class Api::V1::Accounts::MidyafMeetController < Api::V1::Accounts::BaseControlle
     when 'join' then render json: MidyafMeet.join(params[:room], params[:name], Current.user, Current.account)
     when 'host' then render json: MidyafMeet.host(Current.account, params[:room], params[:what], params[:who], params[:track])
     when 'key'
-      return head :forbidden unless super_admin?
+      return head :forbidden unless boss?
 
       url = params[:url].to_s.strip.downcase.chomp('/').sub(/\Ahttps:/, 'wss:')
       key, secret = params.values_at(:key, :secret).map { |x| x.to_s.strip }
@@ -48,7 +48,7 @@ class Api::V1::Accounts::MidyafMeetController < Api::V1::Accounts::BaseControlle
   end
 
   def destroy
-    return head :forbidden unless super_admin?
+    return head :forbidden unless boss?
 
     MidyafMeet.row&.destroy!
     render json: state
@@ -70,10 +70,10 @@ class Api::V1::Accounts::MidyafMeetController < Api::V1::Accounts::BaseControlle
   end
 
   def state
-    { configured: MidyafMeet.access.present?, can_edit: super_admin?, url: super_admin? ? MidyafMeet.settings[:url] : nil, name: Current.user.name }
+    { configured: MidyafMeet.access.present?, can_edit: boss?, url: boss? ? MidyafMeet.settings[:url] : nil, name: Current.user.name }
   end
 
-  def super_admin?
-    Current.user.is_a?(SuperAdmin)
+  def boss?
+    Current.account_user&.administrator? || false
   end
 end

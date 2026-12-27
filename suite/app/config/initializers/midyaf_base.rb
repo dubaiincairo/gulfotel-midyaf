@@ -9,7 +9,7 @@
 #   GET /midyaf-inside/hotels   signed with CALL_SECRET, a key that both programs get at installation and that no page ever shows
 # The keys themselves are not copied anywhere: they are read from the bot and the ticket account of that hotel when asked.
 module MidyafBase
-  CONFIG = 'MIDYAF_BOT' # row MIDYAF_BOT_A<account>: { menu site tickets agents clerk (record numbers), form (key of the website's forms) }
+  CONFIG = 'MIDYAF_BOT' # row MIDYAF_BOT_A<account>: { menu site tickets agents clerk (record numbers), form (key of the website's forms), rules (what the bot starts with; demo hotels only) }
   FEATURES = 1_586_398_054_015_565_703
   MENU = 'Midyaf Menu Bot'
   SITE = 'مساعد الموقع'
@@ -86,6 +86,11 @@ module MidyafBase
     clerk
   end
 
+  # the service users of all hotels: never shown in a list of colleagues
+  def clerks
+    InstallationConfig.where('name LIKE ?', "#{CONFIG}_A%").filter_map { |r| r.value.to_h.stringify_keys['clerk'] }
+  end
+
   def token(owner)
     (owner.access_token || AccessToken.create!(owner: owner)).token
   end
@@ -99,7 +104,7 @@ module MidyafBase
       site = AgentBot.find_by(id: set['site'], account_id: account.id)
       clerk = account.administrators.find_by(id: set['clerk'])
       { id: account.id, url: MidyafLook.address(account.id), token: token(menu), secret: menu.secret, form: set['form'],
-        tickets: account.inboxes.find_by(id: set['tickets'])&.id, agents: account.inboxes.find_by(id: set['agents'])&.id, clerk: clerk && token(clerk), site: site && token(site) }
+        tickets: account.inboxes.find_by(id: set['tickets'])&.id, agents: account.inboxes.find_by(id: set['agents'])&.id, clerk: clerk && token(clerk), site: site && token(site), rules: set['rules'], demo: (true if defined?(MidyafDemo) && MidyafDemo.on?(account)) }.compact
     end
   end
 

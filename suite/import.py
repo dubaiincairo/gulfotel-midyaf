@@ -65,6 +65,7 @@ def pattern(w):
     return re.escape(w) if not re.match(r'[A-Za-z]', w) else r'(?<![A-Za-z])' + re.escape(w) + r'(?![A-Za-z])'
 swap = re.compile('|'.join(map(pattern, order)))
 NAMES = {'sb-faces.js'}   # a list of common first names (which drawing fits), nobody in particular
+ASKED = {'moustafa', 'مصطفى'}   # a first name the owner asked for in the demo hotel (27 Dec 2026); allowed only in the files midyaf_demo*
 RENAME = [('Swiss Blue', 'Midyaf'), ('SwissBlue', 'Midyaf'), ('Swissblue', 'Midyaf'), ('swissblue', 'midyaf'), ('SWISSBLUE', 'MIDYAF'),
           ('Swiss ?Blue', 'Midyaf'), ('swiss ?blue', 'midyaf')]   # inside search patterns
 
@@ -177,6 +178,8 @@ for f in sorted([*APP.rglob('*'), *BOT.rglob('*'), *(HERE / 'setup').glob('*'), 
         continue
     for n, line in enumerate(f.read_text(encoding='utf-8').splitlines(), 1):
         for m in (own if f.name in NAMES else bad).finditer(line):
+            if f.name.startswith('midyaf_demo') and m[0].lower() in ASKED:
+                continue
             left += 1
             if left < 40:
                 print(f'{f.relative_to(HERE)}:{n}: …{line[max(0, m.start() - 40):m.end() + 40]}…')

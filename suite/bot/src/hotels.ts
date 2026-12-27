@@ -39,16 +39,18 @@ export interface Hotel {
 export interface Told {
   id: number; url: string; token: string; secret: string; form: string;
   tickets: number | null; agents: number | null; clerk: string | null; site: string | null;
+  demo?: boolean; // invented data: the ticket page does not ask for a WhatsApp number
+  rules?: unknown; // what its bot starts with (demo hotels); a hotel's own saved rules come first
 }
 
 /** Everything one hotel needs, from its own settings only. */
-export function openHotel(env: Env, log: Log = console.log): Hotel {
+export function openHotel(env: Env, log: Log = console.log, first?: unknown): Hotel {
   const config = loadConfig(env as NodeJS.ProcessEnv);
   const id = config.accountId;
   const bot = new MenuBot(config, new ChatwootClient(config.chatwootUrl, id, config.botToken), new StateStore(config.stateFile));
 
   // What the administrators changed on the page «قواعد الرد الآلي»; nothing saved = the built-in rules.
-  const rules = new RulesStore(env.RULES_FILE ?? '/data/rules.json', withFirstRules(defaultRules(config, { personId: Number(env.SITE_CHAT_ASSIGNEE_ID ?? 0) }), env.FIRST_RULES_FILE));
+  const rules = new RulesStore(env.RULES_FILE ?? '/data/rules.json', withFirstRules(defaultRules(config, { personId: Number(env.SITE_CHAT_ASSIGNEE_ID ?? 0) }), env.FIRST_RULES_FILE, first));
   bot.rules = rules;
 
   const ticketStore = new TicketStore(config.tickets.file);
@@ -69,7 +71,7 @@ export function openHotel(env: Env, log: Log = console.log): Hotel {
     return handle(payload);
   };
 
-  const listen = createBotListener(bot, config.webhookSecret, log, config.formAlert.key, createTicketsHandler(tickets, ticketStore, config.chatwootUrl, id), siteChat, undefined,
+  const listen = createBotListener(bot, config.webhookSecret, log, config.formAlert.key, createTicketsHandler(tickets, ticketStore, config.chatwootUrl, id, log, env.DEMO_HOTEL === '1'), siteChat, undefined,
     createRulesHandler(rules, config.chatwootUrl, id), createBranchesHandler(rules));
   return { id, formKey: config.formAlert.key, listen, tick: () => bot.tick(), ticketsTick: () => tickets.tick(),
     about: `rules: ${rules.own ? `own, version ${rules.rev}` : 'built-in'}, tickets: ${tickets.enabled ? 'on' : 'off'}, site chat: ${siteChat.enabled ? 'on' : 'off'}` };
@@ -80,7 +82,7 @@ export function envOf(told: Told, chatwootUrl: string, dir: string): Env {
   const at = `${dir}/a${told.id}`;
   return { CHATWOOT_URL: chatwootUrl, CHATWOOT_ACCOUNT_ID: String(told.id), CHATWOOT_BOT_TOKEN: told.token, CHATWOOT_BOT_SECRET: told.secret, PUBLIC_URL: told.url,
     TICKETS_INBOX_ID: String(told.tickets ?? 0), TICKETS_ADMIN_TOKEN: told.clerk ?? '', SITE_CHAT_INBOX_ID: String(told.agents ?? 0), SITE_CHAT_BOT_TOKEN: told.site ?? '',
-    FORM_ALERT_INBOX_ID: String(told.agents ?? 0), FORM_ALERT_KEY: told.form,
+    FORM_ALERT_INBOX_ID: String(told.agents ?? 0), FORM_ALERT_KEY: told.form, DEMO_HOTEL: told.demo ? '1' : '',
     STATE_FILE: `${at}/state.json`, RULES_FILE: `${at}/rules.json`, TICKETS_FILE: `${at}/tickets.json`, SITE_CHAT_FILE: `${at}/site-chat.json` };
 }
 
@@ -147,7 +149,7 @@ export class Hotels {
       const from = JSON.stringify(told);
       if (this.others.get(told.id)?.from === from) continue;
       try {
-        const hotel = openHotel(envOf(told, this.chatwootUrl, this.dir), this.log);
+        const hotel = openHotel(envOf(told, this.chatwootUrl, this.dir), this.log, told.rules);
         this.others.set(told.id, { hotel, from });
         this.log(`hotel ${told.id}: open (${hotel.about})`);
       } catch (error) { this.log(`hotel ${told.id}: ${error instanceof Error ? error.message : String(error)}`); }

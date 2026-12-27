@@ -301,8 +301,9 @@ export class RulesStore {
 }
 
 /** Another company: its own first rules (a part of them is enough) from a file, in place of the built-in ones. */
-export function withFirstRules(defaults: Rules, file: string | undefined): Rules {
-  return file ? parseRules(merge(defaults, JSON.parse(readFileSync(file, 'utf8'))), defaults) : defaults;
+export function withFirstRules(defaults: Rules, file: string | undefined, told?: unknown): Rules {
+  const first = file ? JSON.parse(readFileSync(file, 'utf8')) : told;
+  return first ? parseRules(merge(defaults, first), defaults) : defaults;
 }
 
 function merge(base: any, own: any): any {

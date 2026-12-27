@@ -1,6 +1,6 @@
 --- a/app/app/controllers/api/v1/accounts/midyaf_meet_controller.rb
 +++ b/app/app/controllers/api/v1/accounts/midyaf_meet_controller.rb
-@@ -30,8 +30,8 @@
+@@ -30,10 +30,10 @@
      when 'invite'
        MidyafMeet.invite(params[:room].to_s, Current.account, Current.user, params[:people])
        render json: { ok: true }
@@ -9,8 +9,34 @@
 +    when 'join' then render json: MidyafMeet.join(params[:room], params[:name], Current.user, Current.account)
 +    when 'host' then render json: MidyafMeet.host(Current.account, params[:room], params[:what], params[:who], params[:track])
      when 'key'
-       return head :forbidden unless super_admin?
+-      return head :forbidden unless super_admin?
++      return head :forbidden unless boss?
  
+       url = params[:url].to_s.strip.downcase.chomp('/').sub(/\Ahttps:/, 'wss:')
+       key, secret = params.values_at(:key, :secret).map { |x| x.to_s.strip }
+@@ -48,7 +48,7 @@
+   end
+ 
+   def destroy
+-    return head :forbidden unless super_admin?
++    return head :forbidden unless boss?
+ 
+     MidyafMeet.row&.destroy!
+     render json: state
+@@ -70,10 +70,10 @@
+   end
+ 
+   def state
+-    { configured: MidyafMeet.access.present?, can_edit: super_admin?, url: super_admin? ? MidyafMeet.settings[:url] : nil, name: Current.user.name }
++    { configured: MidyafMeet.access.present?, can_edit: boss?, url: boss? ? MidyafMeet.settings[:url] : nil, name: Current.user.name }
+   end
+ 
+-  def super_admin?
+-    Current.user.is_a?(SuperAdmin)
++  def boss?
++    Current.account_user&.administrator? || false
+   end
+ end
 --- a/app/app/services/midyaf_hudhud_agent.rb
 +++ b/app/app/services/midyaf_hudhud_agent.rb
 @@ -207,10 +207,10 @@
@@ -149,7 +175,16 @@
            var k = JSON.stringify(cells.map(function (c) { return [c[0], c[2]]; })); if (nu.dataset.k !== k) {
              nu.dataset.k = k; var on = [].indexOf.call(nu.children, document.activeElement), had = {}; [].forEach.call(nu.children, function (x) { had[x.dataset.c] = x; }); nu.textContent = '';
              cells.forEach(function (c) { var x = had[c[0]]; if (!x) { x = document.createElement('button'); x.type = 'button'; x.dataset.c = c[0]; x.innerHTML = '<b></b><span></span>'; } x.lastChild.textContent = c[2]; x.onclick = c[3]; nu.append(x); }); if (on >= 0 && nu.children[on]) nu.children[on].focus();
-@@ -3602,7 +3617,7 @@
+@@ -2423,6 +2438,8 @@
+         function look() { var k = lkKey(); if (!LK[k]) { try { LK[k] = JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { LK[k] = {}; } } return LK[k]; }
+         function setLook(d) { var k = lkKey(), t = JSON.stringify(d || {}); if (t === JSON.stringify(look())) return; LK[k] = d || {}; try { localStorage.setItem(k, t); } catch (e) {} var f = document.getElementById('sb-lobby'); if (f) f.remove(); }
+         function askLook() { if (!window.axios || Date.now() - lkAt < 3e5) return; lkAt = Date.now(); api('/midyaf_look').then(function (r) { setLook(r.home); }, function () {}); }
++        // the switch for demo data: brand-assets/midyaf/sb-demo.js, once somebody is signed in
++        var dm = setInterval(function () { if (!/\/app\/accounts\/\d+/.test(location.pathname) || !window.axios || !M() || !M().getter('getCurrentUserID')) return; clearInterval(dm); var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-demo.js?v=1'; document.head.appendChild(s); }, 300);
+         // the figures under it: brand-assets/midyaf/sb-home.js, asked for only when a start page is really shown
+         var figs = 0; function figures() { var b = document.querySelector('#sb-land .fg'); if (!b) return; if (window.SB_FIGURES) { window.SB_FIGURES(b); return; } if (figs) return; figs = 1; var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-home.js?v=2'; s.onload = figures; s.onerror = function () { figs = 0; }; document.head.appendChild(s); }
+         window.SB_LAND = function (home, film) {
+@@ -3602,7 +3619,7 @@
            })(app._instance ? app._instance.vnode : app._container._vnode, 0);
          }
          // who gets a drawn picture: employees the two formal ones, guests by their first name; teams and channels keep the letter
@@ -158,7 +193,16 @@
          function names(g, f) { var o = Object.create(null); try { (window.SB_MENU.getter(g) || []).forEach(function (x) { x = f ? f(x) : x; if (x && x.name) o[String(x.name).trim()] = x.thumbnail || 1; }); } catch (e) {} return o; }
          function people() {
            if (who && Date.now() - at < 2000) return who; at = Date.now();
-@@ -4476,7 +4491,7 @@
+@@ -3735,7 +3752,7 @@
+       (function () {
+         function L(a, e) { return window.SB_LTR && window.SB_LTR() ? e : a; }
+         function store() { try { return window.SB_MENU.vueApp().config.globalProperties.$store; } catch (e) { return null; } }
+-        var HIDE = window.SB_DM_HIDE = [24, 28, 29];   // tickets robot, AI assistant, temporary audit account
++        var HIDE = window.SB_DM_HIDE = <%= raw MidyafBase.clerks.to_json %>;   // the service user of every hotel
+         function name(a) { return a.sb_names ? L(a.sb_names.ar, a.sb_names.en) || a.name : a.name; }
+         function agent(id) { var s = store(); return s && (s.getters['agents/getAgents'] || []).filter(function (a) { return a.id === id; })[0]; }
+         function go(id) { window.SB_MENU.vueApp().config.globalProperties.$router.push('/app/accounts/' + window.SB_MENU.acct() + '/conversations/' + id); }
+@@ -4476,7 +4493,7 @@
      <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
      <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
      <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>
@@ -750,7 +794,67 @@
  
 --- a/app/config/initializers/midyaf_meet.rb
 +++ b/app/config/initializers/midyaf_meet.rb
-@@ -181,7 +181,7 @@
+@@ -4,7 +4,7 @@
+ # Page: deploy/site/meet/index.html (/meet/). Every meeting button opens it since the owner's yes (23 Dec 2026); /call/ + bot/src/calls.ts only
+ # answer old links. This file keeps the LiveKit key, makes the meeting links, and lets people in:
+ #   GET    /api/v1/accounts/:account_id/midyaf_meet          -> { configured, can_edit, … }
+-#   POST   … { do: 'key', url, key, secret }  Super Admins: checked with LiveKit first, then stored encrypted      DELETE … -> removes it
++#   POST   … { do: 'key', url, key, secret }  administrators of the hotel: checked with LiveKit first, then stored encrypted for that hotel only      DELETE … -> removes it
+ # Second version (owner, 24 Dec 2026: "very poor compared to google meet screens … add features"). Any signed-in staff member:
+ #   GET    …/midyaf_meet/list              -> the meetings this person made or is invited to, with how many people are inside now (?quick=1: without)
+ #   POST   … { do: 'room', title, at, minutes, people, ask }   a meeting now, a link for later or a planned meeting; colleagues get a message
+@@ -32,21 +32,22 @@
+ 
+   module_function
+ 
+-  def row
+-    InstallationConfig.find_by(name: CONFIG)
++  # every hotel connects its own LiveKit account (owner, 27 Dec 2026: "the client should make this by himself for his accounts")
++  def row(account = nil)
++    MidyafAccount.row(CONFIG, account)
+   end
+ 
+-  def settings
+-    (row&.value || {}).to_h.with_indifferent_access
++  def settings(account = nil)
++    (row(account)&.value || {}).to_h.with_indifferent_access
+   end
+ 
+   def crypt
+     ActiveSupport::MessageEncryptor.new(Rails.application.key_generator.generate_key('midyaf meet key', 32), cipher: 'aes-256-gcm')
+   end
+ 
+-  # { url, key, secret } or nil
+-  def access
+-    s = settings
++  # { url, key, secret } of one hotel, or nil
++  def access(account = nil)
++    s = settings(account)
+     return if s[:secret].blank?
+ 
+     { url: s[:url], key: s[:key], secret: crypt.decrypt_and_verify(s[:secret]) }
+@@ -55,9 +56,8 @@
+   end
+ 
+   def save(url, key, secret)
+-    config = row || InstallationConfig.new(name: CONFIG, locked: true)
+-    config.value = { 'url' => url, 'key' => key, 'secret' => crypt.encrypt_and_sign(secret) }
+-    config.save!
++    config = MidyafAccount.row!(CONFIG)
++    config.with_lock { MidyafAccount.put(config, { 'url' => url, 'key' => key, 'secret' => crypt.encrypt_and_sign(secret) }) }
+   end
+ 
+   def pass(access, grants, extra = {}, minutes: 10)
+@@ -172,7 +172,7 @@
+   def mine(account, user, quick: false)
+     all = book.select { |_, m| m['account'] == account.id && (m['by'] == user.id || Array(m['people']).include?(user.id)) && ends(m) > Time.now.to_i }
+     names = account.users.where(id: all.values.pluck('by')).to_h { |u| [u.id, u.name] }
+-    inside = all.any? && !quick ? counts(all.keys) : {}
++    inside = all.any? && !quick ? counts(all.keys, account.id) : {}
+     all.map do |code, m|
+       m.slice('title', 'at', 'minutes', 'people', 'ask', 'later', 'made').merge(room: code, by: { id: m['by'], name: names[m['by']] }, mine: m['by'] == user.id, now: inside["sb-#{code}"].to_i)
+     end
+@@ -181,14 +181,14 @@
    # colleagues called in while the meeting runs, or later from the list
    def invite(code, account, user, people)
      ids = account.users.where(id: Array(people).first(30).map(&:to_i)).where.not(id: user.id).pluck(:id)
@@ -759,7 +863,25 @@
      meeting = write { |all| all[code] && all[code] = all[code].merge('people' => (Array(all[code]['people']) | ids) - [all[code]['by']]) }
      tell(account, user, code, meeting || {}, ids, 'new')
    end
-@@ -244,21 +244,29 @@
+ 
+   # people inside each meeting at this moment
+-  def counts(codes)
+-    a = access or return {}
++  def counts(codes, account)
++    a = access(account) or return {}
+     answer = ask(a, 'ListRooms', { roomList: true }, { names: codes.first(200).map { |c| "sb-#{c}" } }, timeout: 4)
+     answer.code == 200 ? Array(answer.parsed_response['rooms']).to_h { |r| [r['name'], r['num_participants'] || r['numParticipants']] } : {}
+   rescue StandardError
+@@ -236,7 +236,7 @@
+ 
+   def info(room)
+     name, last, meeting = find(room)
+-    base = { ends: last, now: counts([name.delete_prefix('sb-')])[name].to_i }
++    base = { ends: last, now: meeting ? counts([name.delete_prefix('sb-')], meeting['account'])[name].to_i : 0 }
+     return base unless meeting # a link of the first version has nothing more to tell
+ 
+     by = User.find_by(id: meeting['by'])
+@@ -244,22 +244,30 @@
      base.merge(title: meeting['title'], at: meeting['at'], minutes: meeting['minutes'], ask: meeting['ask'], by: by && { ar: names[:ar].presence || by.name, en: names[:en].presence || by.name })
    end
  
@@ -771,9 +893,10 @@
 +  # user and account: signed in. Somebody who works in another hotel comes in like every guest who has the link.
 +  def join(room, name, user = nil, account = nil)
      where, last, meeting = find(room)
+-    a = access or raise Failed, 'off'
 +    name = name.presence || user&.name
 +    user = nil unless meeting && meeting['account'] == account&.id
-     a = access or raise Failed, 'off'
++    a = (access(meeting['account']) if meeting) or raise Failed, 'off'
      raise Failed, 'full' if full?(a, where)
  
      waits = user.nil? && meeting && meeting['ask'] ? true : false
@@ -788,10 +911,12 @@
 -  def host(room, what, who, track)
 +  def host(account, room, what, who, track)
      where, _last, meeting = find(room)
+-    a = access or raise Failed, 'off'
 +    ours!(meeting, account)
-     a = access or raise Failed, 'off'
++    a = access(account) or raise Failed, 'off'
      admin = { roomAdmin: true, room: where }
      case what
+     when 'mute' then said ask(a, 'MutePublishedTrack', admin, { room: where, identity: who.to_s, track_sid: track.to_s, muted: true })
 --- a/app/config/initializers/midyaf_pages.rb
 +++ b/app/config/initializers/midyaf_pages.rb
 @@ -29,12 +29,13 @@
@@ -1186,6 +1311,44 @@
 +<script src="guide.js?v=9e7f759f"></script>
  </body>
  </html>
+--- a/app/sb-site/meet/index.html
++++ b/app/sb-site/meet/index.html
+@@ -13,7 +13,7 @@
+ <link rel="preload" as="font" type="font/woff2" crossorigin href="/brand-assets/midyaf/plex-arabic-400.woff2">
+ <link rel="preload" as="font" type="font/woff2" crossorigin href="/brand-assets/midyaf/plex-arabic-600.woff2">
+ <link rel="stylesheet" href="/brand-assets/midyaf/plex.css">
+-<link rel="stylesheet" href="meet.css?v=2">
++<link rel="stylesheet" href="meet.css?v=3">
+ <script>try { if (localStorage.getItem('color_scheme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}</script>
+ <!-- Video meetings on LiveKit Cloud. First version 23 Dec 2026, rebuilt 24 Dec 2026 (owner: "very poor compared to google meet screens … add features").
+      Staff open /meet/?new=1, everybody else the link they are sent (/meet/#code). LiveKit carries sound and picture; deploy/patches/midyaf_meet.rb
+@@ -60,6 +60,7 @@
+ <div id="audio" hidden></div>
+ <div id="toast" role="status"></div>
+ <script src="lib/livekit-client.umd.js?v=2.26.3"></script>
+-<script src="meet.js?v=1"></script>
++<script src="demo.js?v=1"></script>
++<script src="meet.js?v=2"></script>
+ </body>
+ </html>
+--- a/app/sb-site/meet/meet.css
++++ b/app/sb-site/meet/meet.css
+@@ -56,3 +56,4 @@
+ @keyframes in{from{opacity:0;transform:scale(.96)}} @keyframes up{from{opacity:0;translate:0 16px}} @keyframes side{from{opacity:0;transform:translateX(var(--from,40px))}} @keyframes sheet{from{transform:translateY(100%)}} @keyframes talk{50%{scale:1.05}} @keyframes dot{50%{opacity:.25;scale:.7}} @keyframes blink{50%{opacity:.25}} @keyframes rise{0%{opacity:0;transform:translateY(30px) scale(.4)}12%{opacity:1;transform:translateY(0) scale(1.1)}80%{opacity:1}100%{opacity:0;transform:translateY(-46vh) scale(1)}} @keyframes wave{0%,100%{rotate:0}25%{rotate:-16deg}75%{rotate:14deg}}
+ @media(prefers-reduced-motion:no-preference){.p>.in,#look,.go-in>*{animation:up .45s var(--e) backwards} .go-in>*:nth-child(n+2){animation-delay:.05s} .go-in>*:nth-child(n+4){animation-delay:.1s} #ready,#knock>div,.pop{animation:up .32s var(--e)} html.in .box{animation:side .35s var(--e)} [dir=rtl] .box{--from:-40px} .bb>*,.pop>*{animation:up .3s var(--e) backwards} .p.new{animation:in .4s var(--e)} #call footer,#call header{animation:up .45s var(--e)} .dots i{animation:dot 1.2s ease-in-out infinite} .dots i:nth-child(2){animation-delay:.18s} .dots i:nth-child(3){animation-delay:.36s} .flag.rec::before{animation:blink 1.4s ease-in-out infinite} #float span{animation:rise 3.6s ease-out forwards} .nm em svg,.c.on>svg.hand{animation:wave .7s ease-in-out 2} @media(max-width:900px){html .box,.pop:not(.bar){animation:sheet .42s var(--e)!important}}}
+ @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important} #float span{bottom:40%}}
++#demo{position:fixed;z-index:60;top:10px;left:50%;transform:translateX(-50%);padding:4px 14px;border-radius:99px;background:#cfe2ff;color:#0f3f7d;font-size:13px;line-height:20px;font-weight:600;pointer-events:none}
+--- a/app/sb-site/meet/meet.js
++++ b/app/sb-site/meet/meet.js
+@@ -359,7 +359,7 @@
+   // ---- the LiveKit key, Super Admins only
+   function keyForm() {
+     $('key').hidden = false; $('look').hidden = $('name').hidden = $('go').hidden = true; $('h').textContent = L('ربط الاجتماعات بـ LiveKit', 'Connect meetings to LiveKit'); $('sub').textContent = '';
+-    if (!conf.can_edit) { $('key').innerHTML = '<p>' + why('off') + ' ' + L('اطلب من خالد المطيري ربطها.', 'Ask Khalid Almutairi to connect them.') + '</p>'; return; }
++    if (!conf.can_edit) { $('key').innerHTML = '<p>' + why('off') + ' ' + L('يربطها مدير النظام في فندقك مرة واحدة للجميع.', 'An administrator of your hotel connects them once for everybody.') + '</p>'; return; }
+     $('key').innerHTML = '<ol><li>' + L('افتح <a href="https://cloud.livekit.io/" target="_blank" rel="noopener">cloud.livekit.io</a> وأنشئ حساباً مجانياً ومشروعاً.', 'Open <a href="https://cloud.livekit.io/" target="_blank" rel="noopener">cloud.livekit.io</a>, create a free account and a project.') + '</li><li>' + L('من الإعدادات (Settings) افتح API keys وأنشئ مفتاحاً. الرمز السري يظهر مرة واحدة فقط، فانسخه قبل إغلاق النافذة.', 'In Settings open API keys and create a key. The secret is shown only once, so copy it before you close the window.') + '</li><li>' + L('انسخ القيم الثلاث إلى هنا، كل واحدة في خانتها أو كلها معاً في أي خانة. نفحصها أولاً ثم نحفظها مشفّرة.', 'Copy the three values here, one per box or all together into any box. They are checked first, then stored encrypted.') + '</li></ol>' +
+       [['url', L('عنوان المشروع (WebSocket URL)', 'Project address (WebSocket URL)'), 'text', 'wss://….livekit.cloud'], ['key', L('المفتاح (API key)', 'API key'), 'text', ''], ['secret', L('الرمز السري (API secret)', 'API secret'), 'password', '']].map((x) => '<label>' + x[1] + '<input name="' + x[0] + '" type="' + x[2] + '" placeholder="' + x[3] + '" autocomplete="' + (x[2] === 'password' ? 'new-password' : 'off') + '" spellcheck="false" autocapitalize="off" required></label>').join('') + '<button class="b go">' + L('حفظ', 'Save') + '</button>';
+   }
 --- a/bot/src/calls.ts
 +++ b/bot/src/calls.ts
 @@ -7,7 +7,7 @@
@@ -1226,6 +1389,20 @@
        return user ? json(res, 200, { room: newRoom(secret), name: user.name }) : json(res, 401, { error: 'sign_in' });
      }
  
+--- a/bot/src/rules.ts
++++ b/bot/src/rules.ts
+@@ -301,8 +301,9 @@
+ }
+ 
+ /** Another company: its own first rules (a part of them is enough) from a file, in place of the built-in ones. */
+-export function withFirstRules(defaults: Rules, file: string | undefined): Rules {
+-  return file ? parseRules(merge(defaults, JSON.parse(readFileSync(file, 'utf8'))), defaults) : defaults;
++export function withFirstRules(defaults: Rules, file: string | undefined, told?: unknown): Rules {
++  const first = file ? JSON.parse(readFileSync(file, 'utf8')) : told;
++  return first ? parseRules(merge(defaults, first), defaults) : defaults;
+ }
+ 
+ function merge(base: any, own: any): any {
 --- a/bot/src/server.ts
 +++ b/bot/src/server.ts
 @@ -1,6 +1,6 @@
@@ -1264,11 +1441,23 @@
  }
 --- a/bot/src/tickets-http.ts
 +++ b/bot/src/tickets-http.ts
-@@ -58,6 +58,7 @@
+@@ -29,7 +29,7 @@
+ }
+ 
+ export function createTicketsHandler(service: TicketService, store: TicketStore, chatwootUrl: string, accountId: number,
+-  log: (m: string) => void = console.log) {
++  log: (m: string) => void = console.log, demo = false) {
+   const header = (req: IncomingMessage, name: string) => {
+     const v = req.headers[name];
+     return Array.isArray(v) ? v[0] : v;
+@@ -58,8 +58,9 @@
          const branches = await service.branchesFor(user);
          const lists = service.lists();
          return send(res, 200, {
 +          account: accountId,
            name: user.name,
-           phone: store.phoneOf(user.id) ?? '',
+-          phone: store.phoneOf(user.id) ?? '',
++          phone: store.phoneOf(user.id) ?? (demo ? '966520000000' : ''), // a number nobody has; it is shown, never saved or written to
            hours: service.hoursNow(),
+           role: ROLES[service.roleOf(user.id)].name,
+           people: lists.people.map((p) => ({ id: p.id, name: p.ar, role: ROLES[service.roleOf(p.id)].name })),

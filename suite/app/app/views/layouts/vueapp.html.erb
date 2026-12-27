@@ -2438,6 +2438,8 @@
         function look() { var k = lkKey(); if (!LK[k]) { try { LK[k] = JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { LK[k] = {}; } } return LK[k]; }
         function setLook(d) { var k = lkKey(), t = JSON.stringify(d || {}); if (t === JSON.stringify(look())) return; LK[k] = d || {}; try { localStorage.setItem(k, t); } catch (e) {} var f = document.getElementById('sb-lobby'); if (f) f.remove(); }
         function askLook() { if (!window.axios || Date.now() - lkAt < 3e5) return; lkAt = Date.now(); api('/midyaf_look').then(function (r) { setLook(r.home); }, function () {}); }
+        // the switch for demo data: brand-assets/midyaf/sb-demo.js, once somebody is signed in
+        var dm = setInterval(function () { if (!/\/app\/accounts\/\d+/.test(location.pathname) || !window.axios || !M() || !M().getter('getCurrentUserID')) return; clearInterval(dm); var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-demo.js?v=1'; document.head.appendChild(s); }, 300);
         // the figures under it: brand-assets/midyaf/sb-home.js, asked for only when a start page is really shown
         var figs = 0; function figures() { var b = document.querySelector('#sb-land .fg'); if (!b) return; if (window.SB_FIGURES) { window.SB_FIGURES(b); return; } if (figs) return; figs = 1; var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-home.js?v=2'; s.onload = figures; s.onerror = function () { figs = 0; }; document.head.appendChild(s); }
         window.SB_LAND = function (home, film) {
@@ -3750,7 +3752,7 @@
       (function () {
         function L(a, e) { return window.SB_LTR && window.SB_LTR() ? e : a; }
         function store() { try { return window.SB_MENU.vueApp().config.globalProperties.$store; } catch (e) { return null; } }
-        var HIDE = window.SB_DM_HIDE = [24, 28, 29];   // tickets robot, AI assistant, temporary audit account
+        var HIDE = window.SB_DM_HIDE = <%= raw MidyafBase.clerks.to_json %>;   // the service user of every hotel
         function name(a) { return a.sb_names ? L(a.sb_names.ar, a.sb_names.en) || a.name : a.name; }
         function agent(id) { var s = store(); return s && (s.getters['agents/getAgents'] || []).filter(function (a) { return a.id === id; })[0]; }
         function go(id) { window.SB_MENU.vueApp().config.globalProperties.$router.push('/app/accounts/' + window.SB_MENU.acct() + '/conversations/' + id); }
