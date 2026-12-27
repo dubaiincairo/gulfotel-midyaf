@@ -1,7 +1,7 @@
 # The new Midyaf
 
 The enhanced chat (built first for one client) without that client's name, logo, people, numbers or data. It is the base
-every new client starts from. The live Midyaf still runs an image of the `Dockerfile` in the root; `live/` holds its replacement.
+every new client starts from. The live Midyaf is installed from `live/`. The `Dockerfile` in the root is the old Midyaf, kept until it is deleted.
 
 | Part | What it is |
 | --- | --- |
@@ -40,7 +40,7 @@ Caddyfile.
 
 ## The live Midyaf
 
-**Prepared and rehearsed, not installed yet** (27 December 2026). One program for every client at https://midyaf.gulfotel.online, in place of the old
+**Live since 27 December 2026**, steps 1 to 3 done; step 4 waits for the owner's yes. One program for every client at https://midyaf.gulfotel.online, in place of the old
 Midyaf (the `Dockerfile` in the root) and of the previous Jaras. Everything is in `live/`; each step needs the server lock, and the switch and the deletion each need
 the owner's own yes.
 
