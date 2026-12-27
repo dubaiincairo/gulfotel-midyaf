@@ -108,7 +108,7 @@ module MidyafClaude
     def claude_chat(model, messages, schema, tools)
       system = messages.find { |m| m[:role] == 'system' }&.dig(:content)
       # "suggest a reply" writes from the hotel's own answers and rules (midyaf_assistant.rb)
-      system = [system, MidyafAssistant.instructions(messages.last[:content].to_s.last(3000))].compact.join("\n\n") if is_a?(Captain::ReplySuggestionService)
+      system = [system, MidyafAccount.with(account) { MidyafAssistant.instructions(messages.last[:content].to_s.last(3000)) }].compact.join("\n\n") if is_a?(Captain::ReplySuggestionService)
       chat = MidyafClaude.chat(model, system, schema)
       tools.each { |tool| chat.with_tools(tool) }
       chat

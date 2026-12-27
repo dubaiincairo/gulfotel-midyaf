@@ -424,7 +424,7 @@ footer button{all:unset;cursor:pointer;color:var(--link)}
   async function call(path, opts = {}) {
     const a = store.get();
     const res = await fetch(API + path, { ...opts, headers: { 'Content-Type': 'application/json',
-      'X-Cw-Access-Token': a?.token || '', 'X-Cw-Client': a?.client || '', 'X-Cw-Uid': a?.uid || '' } });
+      'X-Cw-Access-Token': a?.token || '', 'X-Cw-Client': a?.client || '', 'X-Cw-Uid': a?.uid || '', 'X-Cw-Account': me?.account || new URLSearchParams(location.search).get('account') || '' } });
     const body = await res.json().catch(() => ({}));
     if (res.status === 401) { store.set(null); show('vLogin'); throw new Error(body.error || 'سجّل الدخول من جديد'); }
     if (!res.ok) throw new Error(body.error || 'صار خطأ، حاول مرة ثانية');
@@ -509,7 +509,7 @@ footer button{all:unset;cursor:pointer;color:var(--link)}
       fd.append('message_type', 'outgoing');
       fd.append('attachments[]', video, video.name);
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', `/api/v1/accounts/1/conversations/${conversationId}/messages`);
+      xhr.open('POST', `/api/v1/accounts/${me.account}/conversations/${conversationId}/messages`);
       Object.entries(authHeaders()).forEach(([k, v]) => xhr.setRequestHeader(k, v));
       xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); progress(p, `رفع الفيديو ${p}%`); } };
       xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('HTTP ' + xhr.status)));

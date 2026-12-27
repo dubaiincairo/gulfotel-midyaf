@@ -9,7 +9,7 @@
 #     "trial" writes the answer as a private note, so nothing reaches the guest.
 # Rules that code enforces, whatever the model says: quiet when a person wrote in the last 6 hours or while the menu bot is asking; at most 8
 # answers per visit and 300 a day; a link that is not ours, or a price that is not in the information, is never sent: a person takes over.
-# Kept in one installation_configs row (keys encrypted); per chat in conversations.additional_attributes.sb_hudhud / sb_topics, per guest in
+# Kept in one installation_configs row for each hotel (keys encrypted); per chat in conversations.additional_attributes.sb_hudhud / sb_topics, per guest in
 # contacts.additional_attributes.sb_memory. Requests: midyaf_hudhud_controller.rb. Screens: sb-assistant.js (page), sb-hudhud.js (in a chat).
 # Written against Chatwoot v4.19.0: re-check AsyncDispatcher#listeners and MessagesController#translate_message on upgrades.
 module MidyafHudhud
@@ -17,7 +17,6 @@ module MidyafHudhud
   NAME = 'القائد هُدهُد'
   ZONE = 'Asia/Riyadh'
  GUEST_CHANNELS = %w[Channel::Whatsapp Channel::FacebookPage Channel::Instagram Channel::Tiktok].freeze
-  OWN_NUMBERS = %w[966800000001 966500000049].freeze
   STAFF_LABEL = 'موظف'
   ASK_LABEL = 'طلب-موظف'
   HIDDEN_LABELS = /\A(قسم-|موقع-|تذكرة|موظف|خارج-الدوام|نموذج-الموقع|طلب-موظف)/
@@ -57,23 +56,22 @@ module MidyafHudhud
 
   # ---- settings
   def row
-    InstallationConfig.find_by(name: CONFIG)
+    MidyafAccount.row(CONFIG)
   end
 
   def data(config = row)
     kept = (config&.value || {}).to_h.deep_stringify_keys
-    names = MidyafLook.names
+    names = MidyafLook.names_of(MidyafAccount.id)
     first = START.merge('auto' => START['auto'].merge('hello_ar' => START['auto']['hello_ar'].sub('{company}', names['ar']), 'hello_en' => START['auto']['hello_en'].sub('{company}', names['en'])))
     first.to_h { |k, v| [k, v.is_a?(Hash) ? v.merge(kept[k] || {}) : (kept[k] || v)] }
   end
 
   def change
-    config = row || InstallationConfig.create!(name: CONFIG, locked: true, value: {})
+    config = MidyafAccount.row!(CONFIG)
     config.with_lock do
       now = data(config).deep_dup
       yield now
-      config.value = now
-      config.save!
+      MidyafAccount.put(config, now)
     end
   end
 
@@ -99,7 +97,7 @@ module MidyafHudhud
   end
 
   def company
-    MidyafLook.names['en']
+    MidyafLook.names_of(MidyafAccount.id)['en']
   end
 
   def teams(account)
@@ -199,11 +197,17 @@ module MidyafHudhud
     chat.messages.where(message_type: :outgoing, private: false, created_at: since..).where(sender_type: ['User', nil]).where.not(content_type: :input_csat).exists?
   end
 
+  # another WhatsApp number of the same hotel: two automatic answers would talk to each other
+  def own_number?(chat)
+    phone = chat.contact.phone_number.to_s.gsub(/\D/, '')
+    phone.present? && Channel::Whatsapp.where(account_id: chat.account_id).pluck(:phone_number).any? { |n| n.to_s.gsub(/\D/, '') == phone }
+  end
+
   def duty(chat)
     auto = data['auto']
     return if auto['mode'] == 'off' || !MidyafClaude.key || !hours?(auto)
     return unless chat.open? && auto['teams'].include?(chat.team_id) && auto['inboxes'].include?(chat.inbox_id)
-    return if chat.contact.nil? || chat.contact.blocked? || OWN_NUMBERS.include?(chat.contact.phone_number.to_s.gsub(/\D/, ''))
+    return if chat.contact.nil? || chat.contact.blocked? || own_number?(chat)
     return if chat.label_list.include?(STAFF_LABEL) || person_wrote?(chat) || visit(chat).to_h['quiet']
 
     auto
@@ -567,7 +571,7 @@ module MidyafHudhud
       chat = message.conversation
       return if message.private? || GUEST_CHANNELS.exclude?(chat&.inbox&.channel_type)
 
-      message.incoming? ? guest_wrote(message, chat) : person_wrote(message, chat)
+      MidyafAccount.with(chat.account) { message.incoming? ? guest_wrote(message, chat) : person_wrote(message, chat) }
     rescue StandardError => e
       Rails.logger.error("[hudhud] #{e.class}: #{e.message.to_s[0, 300]}")
     end
@@ -622,14 +626,15 @@ class MidyafHudhudJob < ActiveJob::Base
   discard_on(StandardError) { |_, e| Rails.logger.error("[hudhud] #{e.class}: #{e.message.to_s[0, 300]}") }
 
   def perform(what, id)
-    return Conversation.find_by(id: id)&.then { |chat| MidyafHudhud.after(chat) } if what == 'after'
-
-    message = Message.find_by(id: id) or return
-    case what
-    when 'reply' then MidyafHudhud.reply(message)
-    when 'close' then MidyafHudhud.close(message)
-    when 'voice' then MidyafHudhud.listen(message)
-    when 'translate' then MidyafHudhud.translate!(message, 'ar')
+    about = (what == 'after' ? Conversation : Message).find_by(id: id) or return
+    MidyafAccount.with(about.account) do # the hotel of this chat, never another one
+      case what
+      when 'after' then MidyafHudhud.after(about)
+      when 'reply' then MidyafHudhud.reply(about)
+      when 'close' then MidyafHudhud.close(about)
+      when 'voice' then MidyafHudhud.listen(about)
+      when 'translate' then MidyafHudhud.translate!(about, 'ar')
+      end
     end
   end
 end

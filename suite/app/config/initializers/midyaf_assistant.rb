@@ -10,7 +10,7 @@
 #   GET  /api/v1/accounts/:account_id/midyaf_assistant           -> everything the page shows      ?job=<id> -> result of "ask" / "learn"
 #   POST … do=faq_save|faq_delete|page_save|file_save|page_delete|site|rules|gap_delete|suggestion_delete|ask|learn
 # Everyone in the account reads and tries it (60 questions an hour each); administrators change it. AI key: midyaf_claude.rb.
-# Kept in one installation_configs row. Answers take longer than a web request may, so they run in a thread and the page asks for them.
+# Kept in one installation_configs row for each hotel. Answers take longer than a web request may, so they run in a thread and the page asks for them.
 require 'resolv'
 
 module MidyafAssistant
@@ -37,8 +37,9 @@ module MidyafAssistant
 
   module_function
 
+  # of the hotel at work, see midyaf_account.rb
   def row
-    InstallationConfig.find_by(name: CONFIG)
+    MidyafAccount.row(CONFIG)
   end
 
   def data(config = row)
@@ -51,21 +52,20 @@ module MidyafAssistant
 
   # the company's website and name, from the page «شكل النظام»
   def site_host
-    MidyafLook.names['site'].delete_prefix('www.')
+    MidyafLook.names_of(MidyafAccount.id)['site'].delete_prefix('www.')
   end
 
   def company
-    MidyafLook.names['en']
+    MidyafLook.names_of(MidyafAccount.id)['en']
   end
 
   # Two people may save at the same moment: each change is made on the row as it is now
   def change
-    config = row || InstallationConfig.create!(name: CONFIG, locked: true, value: data(nil))
+    config = MidyafAccount.row!(CONFIG, nil, data(nil))
     config.with_lock do
       now = data(config)
       yield now
-      config.value = now
-      config.save!
+      MidyafAccount.put(config, now)
     end
   end
 
@@ -279,25 +279,32 @@ module MidyafAssistant
 
   def start
     job = SecureRandom.hex(12)
-    Rails.cache.write("midyaf_assistant/#{job}", { 'wait' => true }, expires_in: 10.minutes)
+    account = Current.account
+    place = place(job)
+    Rails.cache.write(place, { 'wait' => true }, expires_in: 10.minutes)
     Thread.new do
       Rails.application.executor.wrap do
-        result = begin
-          yield ->(step) { Rails.cache.write("midyaf_assistant/#{job}", { 'wait' => true, 'step' => step }, expires_in: 10.minutes) }
+        result = MidyafAccount.with(account) do
+          yield ->(step) { Rails.cache.write(place, { 'wait' => true, 'step' => step }, expires_in: 10.minutes) }
         rescue Failed => e
           { 'error' => e.message }
         rescue StandardError => e
           Rails.logger.error("[midyaf assistant] #{e.class}: #{e.message.to_s[0, 300]}")
           { 'error' => 'failed' }
         end
-        Rails.cache.write("midyaf_assistant/#{job}", result, expires_in: 10.minutes)
+        Rails.cache.write(place, result, expires_in: 10.minutes)
       end
     end
     job
   end
 
+  # a result can be fetched in the hotel that asked, nowhere else
+  def place(job)
+    "midyaf_assistant/#{MidyafAccount.id}/#{job}"
+  end
+
   def job(id)
-    Rails.cache.read("midyaf_assistant/#{id}") || { 'error' => 'failed' }
+    Rails.cache.read(place(id)) || { 'error' => 'failed' }
   end
 end
 

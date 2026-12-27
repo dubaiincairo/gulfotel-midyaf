@@ -2,22 +2,25 @@
 
 # Midyaf (owner, 22 Dec 2026: "add the connectivity status for every channel, not only the not connected").
 # GET /midyaf/channels.json -> { "<inbox id>": "ok" | "down" | "unknown" }, shown in the Channels menu (vueapp.html.erb).
-# Each channel is really asked, at most once every 5 minutes for everybody together:
+# Only the channels of the hotel the signed-in person works in (?account=<id>, else the last one used); nobody signed in: {}.
+# Each channel is really asked, at most once every 5 minutes for everybody of the hotel together:
 #   WhatsApp  : Meta says the number is CONNECTED          Facebook : the page still sends its messages to our app
 #   Instagram : Meta accepts the account's key             E-mail   : the mailbox accepts the login
 #   Tickets, website agents : our own bot answers           Google reviews : the last round at Google worked
-# "unknown" = the check itself could not finish (time-out). No names, keys or numbers are returned, so no login is needed.
+# "unknown" = the check itself could not finish (time-out). No names, keys or numbers are returned.
 module MidyafChannelStatus
   GRAPH = 'https://graph.facebook.com/v22.0'
   module_function
 
-  def call(_env)
-    body = Rails.cache.fetch('midyaf_channel_status', expires_in: 5.minutes, race_condition_ttl: 30.seconds) { check }
+  def call(env)
+    request = ActionDispatch::Request.new(env)
+    id = MidyafAccount.signed_in(request, request.params['account'])
+    body = id ? Rails.cache.fetch("midyaf_channel_status/#{id}", expires_in: 5.minutes, race_condition_ttl: 30.seconds) { check(id) } : {}
     [200, { 'content-type' => 'application/json', 'cache-control' => 'no-store' }, [body.to_json]]
   end
 
-  def check
-    Inbox.includes(:channel).map { |inbox| [inbox.id, probe(inbox.channel)] }
+  def check(id)
+    Inbox.where(account_id: id).includes(:channel).map { |inbox| [inbox.id, probe(inbox.channel)] }
          .map { |id, job| [id, Thread.new { run(job) }] }
          .to_h { |id, thread| [id, thread.value] }
   end
@@ -44,7 +47,7 @@ module MidyafChannelStatus
     when Channel::FacebookPage then facebook(channel.page_id, channel.page_access_token)
     when Channel::Instagram then instagram(channel.access_token)
     when Channel::Email then mail(channel)
-    else -> { HTTParty.get('http://bot:3100/health', timeout: 5).success? }
+    else -> { HTTParty.get("#{MidyafBranches::URL}/health", timeout: 5).success? }
     end
   end
 

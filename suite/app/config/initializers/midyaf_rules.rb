@@ -33,28 +33,27 @@ module MidyafRules
   module_function
 
   # ---- settings
-  def data
-    value = (InstallationConfig.find_by(name: CONFIG)&.value || {}).to_h.deep_stringify_keys
+  # Every hotel has its own; without a name the hotel at work (midyaf_account.rb)
+  def data(account = nil)
+    value = (MidyafAccount.row(CONFIG, account)&.value || {}).to_h.deep_stringify_keys
     DEFAULTS.to_h { |k, v| [k, v.is_a?(Hash) && !%w[roles given].include?(k) ? v.merge(value[k] || {}) : (value[k] || v)] }
   end
 
   def save(part, value)
-    InstallationConfig.transaction do
-      row = InstallationConfig.lock.find_by(name: CONFIG) || InstallationConfig.new(name: CONFIG, locked: true)
-      row.value = data.merge(part => value)
-      row.save!
-    end
+    row = MidyafAccount.row!(CONFIG)
+    row.with_lock { MidyafAccount.put(row, data.merge(part => value)) }
     GlobalConfig.clear_cache
     data
   end
 
   # the settings are read on every new chat and every closing: a few seconds of memory are enough
-  def quick
+  def quick(account = nil)
+    id = MidyafAccount.id(account)
     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    return @quick if @quick && now - @quick_at < 5
+    kept = (@quick ||= {})[id]
+    return kept[1] if kept && now - kept[0] < 5
 
-    @quick_at = now
-    @quick = data
+    data(id).tap { |found| (@quick ||= {})[id] = [now, found] }
   end
 
   def guest_inboxes(account)
@@ -84,7 +83,7 @@ module MidyafRules
   end
 
   def waiting(account, chats = nil)
-    rules = quick['targets']
+    rules = quick(account)['targets']
     boxes = guest_inboxes(account).index_by(&:id)
     chats = (chats || account.conversations).where(inbox_id: boxes.keys, status: :open).where('conversations.last_activity_at > ?', RECENT.days.ago).to_a
     return [] if chats.empty?
@@ -147,7 +146,7 @@ module MidyafRules
 
   # every minute: tell the person (or the branch) when a guest waits too long, and the chosen people when it is twice too long
   def alert(account)
-    rules = quick['targets']
+    rules = quick(account)['targets']
     return 0 unless rules['on']
 
     since = Time.zone.at(rules['since'].to_i)
@@ -192,7 +191,7 @@ module MidyafRules
 
   # how fast people answered in a period: every answer of a person with the wait before it, counted from the messages themselves
   def speed(account, from, to)
-    rules = quick['targets']
+    rules = quick(account)['targets']
     boxes = guest_inboxes(account).index_by(&:id)
     # two more days before the period, so that a wait that began earlier is not cut off
     rows = Message.where(account_id: account.id, inbox_id: boxes.keys, private: false).where(message_type: %i[incoming outgoing]).where(created_at: (from - 2.days)..to)
@@ -226,23 +225,23 @@ module MidyafRules
 
   # ---- fair sharing: the online person with the fewest live chats, never above the maximum
   def loads(account, ids)
-    rule = quick['share']
+    rule = quick(account)['share']
     count = Conversation.where(account_id: account.id, status: :open, assignee_id: ids, inbox_id: guest_inboxes(account).select(:id))
                         .where('last_activity_at > ?', rule['days'].to_i.days.ago).group(:assignee_id).count
     ids.index_with { |id| count[id].to_i }
   end
 
-  def limit(id)
-    rule = quick['share']
+  def limit(account, id)
+    rule = quick(account)['share']
     (rule['people'][id.to_s].presence || rule['max']).to_i
   end
 
   module Fair
     def available_agent(allowed_agent_ids: [])
-      return super unless MidyafRules.quick['share']['on'] && MidyafRules.guest_inboxes(inbox.account).exists?(id: inbox.id)
+      return super unless MidyafRules.quick(inbox.account)['share']['on'] && MidyafRules.guest_inboxes(inbox.account).exists?(id: inbox.id)
 
       loads = MidyafRules.loads(inbox.account, allowed_agent_ids.map(&:to_i))
-      free = loads.select { |id, n| n < MidyafRules.limit(id) }
+      free = loads.select { |id, n| n < MidyafRules.limit(inbox.account, id) }
       least = free.values.min
       super(allowed_agent_ids: free.select { |_, n| n == least }.keys.map(&:to_s)) # among equals, Chatwoot's own turn-taking
     end
@@ -250,7 +249,7 @@ module MidyafRules
 
   # chats nobody could take when they came in: again every minute, oldest first
   def hand_out(account)
-    return 0 unless quick['share']['on']
+    return 0 unless quick(account)['share']['on']
 
     chats = account.conversations.where(status: :open, assignee_id: nil, assignee_agent_bot_id: nil).where.not(team_id: nil)
                    .where(inbox_id: guest_inboxes(account).where(enable_auto_assignment: true).select(:id)).where('last_activity_at > ?', 1.day.ago).order(:last_activity_at).limit(30)
@@ -269,7 +268,7 @@ module MidyafRules
   end
 
   def asks?(user, chat)
-    rule = quick['closing']
+    rule = quick(chat.account)['closing']
     return false unless rule['on'] && rule['fields'].present? && user.is_a?(User) && !chat.resolved? && guest_inboxes(chat.account).exists?(id: chat.inbox_id)
 
     !Redis::Alfred.get(pass(user, chat))
@@ -277,7 +276,7 @@ module MidyafRules
 
   def answer(user, chat, given)
     given = given.to_h.stringify_keys
-    values = quick['closing']['fields'].to_h do |f|
+    values = quick(chat.account)['closing']['fields'].to_h do |f|
       said = given[f['key']].to_s.strip[0, 200]
       raise Failed, 'missing' if f['must'] && said.blank?
       raise Failed, 'option' if said.present? && f['options'].present? && f['options'].none? { |o| o[0] == said }
@@ -311,7 +310,7 @@ module MidyafRules
   # ---- campaigns: Chatwoot sends the messages and forgets them. Here every message of a campaign is kept with what became of it.
   module Campaign
     def process_contact(contact)
-      Thread.current[:sb_campaign] = [campaign.id, contact.id]
+      Thread.current[:sb_campaign] = [campaign.id, contact.id, campaign.account_id]
       super
     ensure
       Thread.current[:sb_campaign] = nil
@@ -322,7 +321,7 @@ module MidyafRules
     def send_template(phone_number, *rest)
       id = super
       now = Thread.current[:sb_campaign]
-      MidyafLog.add('campaign', ref: id.presence, data: { campaign: now[0], contact: now[1], state: id.present? ? 'sent' : 'failed' }) if now
+      MidyafLog.add('campaign', account: now[2], ref: id.presence, data: { campaign: now[0], contact: now[1], state: id.present? ? 'sent' : 'failed' }) if now
       id
     end
   end
@@ -332,13 +331,13 @@ module MidyafRules
 
     def process_statuses
       status = @processed_params[:statuses].first
-      MidyafRules.seen(status)
+      MidyafRules.seen(status, inbox.account_id)
       super
     end
   end
 
-  def seen(status)
-    row = MidyafLog.find('campaign', status[:id]) or return
+  def seen(status, account)
+    row = MidyafLog.find('campaign', status[:id], account) or return
     was = Status::ORDER.index(row['data']['state']) || -1
     now = status[:status].to_s
     return unless now == 'failed' || (Status::ORDER.index(now) || -1) > was
@@ -349,7 +348,7 @@ module MidyafRules
   end
 
   def campaigns(account)
-    sent = MidyafLog.rows('campaign', limit: 20_000).group_by { |r| r['data']['campaign'] }
+    sent = MidyafLog.rows('campaign', account: account.id, limit: 20_000).group_by { |r| r['data']['campaign'] }
     account.campaigns.where(campaign_type: :one_off).order(id: :desc).limit(50).map do |c|
       rows = sent[c.id] || []
       people = rows.map { |r| r['data']['contact'] }
@@ -363,10 +362,16 @@ module MidyafRules
 
   # ---- the minute job
   def tick
-    account = Account.first or return
     return unless Redis::Alfred.set('sb_rules_tick', 1, nx: true, ex: 50)
 
-    { alerts: alert(account), given: hand_out(account) }
+    # every hotel in turn; trouble in one never keeps the next one waiting
+    Account.active.find_each.to_h do |account|
+      done = MidyafAccount.with(account) { { alerts: alert(account), given: hand_out(account) } }
+      [account.id, done]
+    rescue StandardError => e
+      Rails.logger.error("[rules] hotel #{account.id}: #{e.class}: #{e.message.to_s[0, 200]}")
+      [account.id, nil]
+    end
   end
 end
 

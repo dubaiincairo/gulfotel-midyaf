@@ -181,7 +181,7 @@ module MidyafMeet
   # colleagues called in while the meeting runs, or later from the list
   def invite(code, account, user, people)
     ids = account.users.where(id: Array(people).first(30).map(&:to_i)).where.not(id: user.id).pluck(:id)
-    find(code)
+    ours!(find(code)[2], account)
     meeting = write { |all| all[code] && all[code] = all[code].merge('people' => (Array(all[code]['people']) | ids) - [all[code]['by']]) }
     tell(account, user, code, meeting || {}, ids, 'new')
   end
@@ -244,21 +244,29 @@ module MidyafMeet
     base.merge(title: meeting['title'], at: meeting['at'], minutes: meeting['minutes'], ask: meeting['ask'], by: by && { ar: names[:ar].presence || by.name, en: names[:en].presence || by.name })
   end
 
-  def join(room, name, user = nil)
+  def ours!(meeting, account)
+    raise Failed, 'not_yours' unless meeting && meeting['account'] == account.id
+  end
+
+  # user and account: signed in. Somebody who works in another hotel comes in like every guest who has the link.
+  def join(room, name, user = nil, account = nil)
     where, last, meeting = find(room)
+    name = name.presence || user&.name
+    user = nil unless meeting && meeting['account'] == account&.id
     a = access or raise Failed, 'off'
     raise Failed, 'full' if full?(a, where)
 
     waits = user.nil? && meeting && meeting['ask'] ? true : false
     { url: a[:url], ends: last, wait: waits, staff: user.present?, title: meeting && meeting['title'],
       token: pass(a, { room: where, roomJoin: true }.merge(waits ? DOOR : FULL),
-                  { sub: "#{user ? "s#{user.id}" : 'g'}-#{SecureRandom.hex(8)}", name: clean(name.presence || user&.name, 40), metadata: waits ? 'wait' : '',
+                  { sub: "#{user ? "s#{user.id}" : 'g'}-#{SecureRandom.hex(8)}", name: clean(name, 40), metadata: waits ? 'wait' : '',
                     roomConfig: { maxParticipants: MOST, emptyTimeout: 120, departureTimeout: 30 } }) }
   end
 
   # ---- what staff can do inside
-  def host(room, what, who, track)
+  def host(account, room, what, who, track)
     where, _last, meeting = find(room)
+    ours!(meeting, account)
     a = access or raise Failed, 'off'
     admin = { roomAdmin: true, room: where }
     case what

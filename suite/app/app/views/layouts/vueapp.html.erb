@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <%# White label (owner, 27 Dec 2026): name, logos and icon of the company behind this address, set on the page «شكل النظام»; {} = the built-in ones: midyaf_look.rb %>
 <%
-  sb_brand = MidyafLook.brand(request.host).slice('ar', 'en', *MidyafLook::IMAGES)
-  sb_names = MidyafLook.names(request.host)
+  sb_hotel = MidyafLook.shown(request)
+  sb_brand = MidyafLook.shown_brand(sb_hotel).slice('ar', 'en', *MidyafLook::IMAGES)
+  sb_names = MidyafLook.shown_names(sb_hotel)
   sb_ar, sb_en, sb_built = sb_names.values_at('ar', 'en', 'built')
   @global_config['INSTALLATION_NAME'] = @global_config['BRAND_NAME'] = sb_en if sb_brand['ar'] || sb_brand['en'] || !sb_built
   @global_config['LOGO'] = sb_brand['logo'] || sb_brand['light'] || @global_config['LOGO']
@@ -42,7 +43,7 @@
     <script>
       window.SB_BRAND = <%= raw ERB::Util.json_escape(sb_brand.merge(sb_names.except('built', 'email')).merge('own' => !sb_built).to_json) %>;
       window.SB_NM = String(<%= raw ERB::Util.json_escape(sb_en.to_json) %>).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; });   // the app's name on the phone, as in manifest.json
-      window.SB_BRANCHES = <%= raw ERB::Util.json_escape((defined?(MidyafBranches) ? MidyafBranches.page : []).to_json) %>;   // what the menu bot offers: tag, team, names
+      window.SB_BRANCHES = <%= raw ERB::Util.json_escape(MidyafBranches.page(MidyafAccount.signed_in(request)).to_json) %>;   // what the menu bot offers: tag, team, names
       window.SB_WM = function (en) { return SB_BRAND.light || SB_BRAND.logo || '/brand-assets/midyaf/wordmark-' + (en ? 'en' : 'ar') + '.svg'; };   // the logo on a dark picture
       if (SB_BRAND.light || SB_BRAND.logo) { document.documentElement.classList.add('sb-brand'); document.documentElement.style.setProperty('--sb-logo', 'url(' + SB_WM() + ')'); }
     </script>
@@ -692,7 +693,7 @@
         function path() { var b = box(); return b ? '/app/accounts/' + window.SB_MENU.acct() + '/inbox/' + b.id : ''; }
         window.SB_TICKETS_AT = function () { var p = path(); return !!p && window.SB_MENU.here(p); };
         function page() { return /\/dashboard$/.test(location.pathname) && /[?&]tickets=1/.test(location.search); } function to() { return '/app/accounts/' + ((location.pathname.match(/accounts\/(\d+)/) || [0, 1])[1]) + '/dashboard?tickets=1'; }
-        var asked = 0; function code() { if (window.SB_DESK || asked) return; asked = 1; var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-tickets.js?v=5'; s.onload = desk; s.onerror = function () { asked = 0; }; document.head.appendChild(s); } setTimeout(code, 5000);
+        var asked = 0; function code() { if (window.SB_DESK || asked) return; asked = 1; var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-tickets.js?v=6'; s.onload = desk; s.onerror = function () { asked = 0; }; document.head.appendChild(s); } setTimeout(code, 5000);
         function desk() { var main = page() && document.querySelector('#app main'); if (window.SB_DESK) window.SB_DESK(main || null); else if (main) code(); name(); }
         window.SB_TICKETS = function () {
           window.SB_MENU.vueApp().config.globalProperties.$router.push(to()); setTimeout(desk, 60);
@@ -1228,7 +1229,7 @@
         }
         function askLinks() {
           links(); if (Date.now() - linkAt < 60000) return; linkAt = Date.now();
-          fetch('/midyaf/channels.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (j) { LINK = j; if (!Object.keys(j).length) linkAt = 0; links(); });
+          fetch('/midyaf/channels.json?account=' + ((location.pathname.match(/\/accounts\/(\d+)/) || [])[1] || ''), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (j) { LINK = j; if (!Object.keys(j).length) linkAt = 0; links(); });
         }
         // computers (owner, 22 Dec 2026: the phone's card "by a style that is suitable for the web"): the pencil beside the search box
         // opens the same create menu as a small drop-down; Chatwoot's own "new conversation" stays as its last line
@@ -2363,7 +2364,7 @@
           var t = Date.now(), d = desk(), jobs = [api('/conversations/meta', { status: 'open', conversation_type: 'unattended' }).then(function (r) { N.wait = r.meta.mine_count; }), api('/midyaf_home', { new: 1 }).then(function (r) { N.fresh = r.fresh; N.all = !!r.all; }),
             d ? api('/conversations', { status: 'open', inbox_id: d.id, assignee_type: 'all', page: 1, sort_by: 'created_at_asc' }).then(function (r) { N.late = near(r.data.payload); }) : null,
             api('/midyaf_meet/list', { quick: 1 }).then(function (r) { N.meet = r.configured ? r.meetings || [] : null; }, function () { N.meet = null; }),
-            fetch('/midyaf/channels.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (r) { N.link = r; N.at = new Date(); })];
+            fetch('/midyaf/channels.json?account=' + ((location.pathname.match(/\/accounts\/(\d+)/) || [])[1] || ''), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (r) { N.link = r; N.at = new Date(); })];
           if (t - (N.mailAt || 0) > 3e5) { N.mailAt = t; jobs.push(api('/midyaf_mailbox').then(function (r) { if (!r.ready) { N.mail = null; return; } if (!r.connected || r.ended) { N.mail = 'no'; return; } return api('/midyaf_mailbox/unread').then(function (u) { N.mailIn = u.folders || {}; N.mail = Object.keys(N.mailIn).reduce(function (n, k) { return n + N.mailIn[k]; }, 0); }); }, function () { N.mail = null; })); }
           jobs.forEach(function (j) { if (j) j.then(fill, function () {}); }); Promise.all(jobs.slice(0, 5).map(function (j) { return j && j.then(null, function () {}); })).then(function () { window.SB_LAND.fed = 1; });   // the first five decide the form of the page (SB_READY)
         }
@@ -4476,7 +4477,7 @@
     <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
     <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
     <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>
-    <script src="/brand-assets/midyaf/sb-bot.js?v=2" defer></script>
+    <script src="/brand-assets/midyaf/sb-bot.js?v=3" defer></script>
     <%# Google reviews as a channel, answered from the chats (owner, 24 Dec 2026): brand-assets/midyaf/sb-reviews.js, server midyaf_reviews.rb %>
     <script src="/brand-assets/midyaf/sb-reviews.js?v=2" defer></script>
   </body>

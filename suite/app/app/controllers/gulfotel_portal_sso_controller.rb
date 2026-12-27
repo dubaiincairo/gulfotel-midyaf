@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
-# Gulfotel: GET /gulfotel/sso/enter, the way in from the portal (my.gulfotel.online).
+# Gulfotel: GET /gulfotel/sso/enter, the way in from the portal (my.gulfotel.online), and POST /gulfotel/sso/leave when a person leaves.
 # The ticket checks and account/user lookups live in GulfotelPortalSso (config/initializers/gulfotel_portal_sso.rb).
 # In app/controllers, so Rails autoloads it after boot like its own controllers.
 class GulfotelPortalSsoController < ActionController::Base
+  skip_forgery_protection only: :leave # no page and no cookie: the signed ticket is the proof
+
   def enter
     response.headers['Cache-Control'] = 'no-store'
     response.headers['Referrer-Policy'] = 'no-referrer'
@@ -27,6 +29,21 @@ class GulfotelPortalSsoController < ActionController::Base
   rescue StandardError => e
     Rails.logger.warn("[gulfotel-sso] sign-in from the portal failed: #{e.class}")
     back_to_portal
+  end
+
+  # A person was taken out of the company in the portal. The portal's server calls this; what is wrong with a ticket is never said.
+  def leave
+    response.headers['Cache-Control'] = 'no-store'
+    return head :too_many_requests if GulfotelPortalSso.throttled?(request.remote_ip, 'leave', 300)
+
+    claims = GulfotelPortalSso.verify(request.request_parameters['t'].to_s, 'leave')
+    return head :unauthorized unless claims && GulfotelPortalSso.first_use?(claims['jti'])
+
+    GulfotelPortalSso.leave(claims)
+    render json: { ok: true }
+  rescue StandardError => e
+    Rails.logger.error("[gulfotel-sso] a person could not be taken out: #{e.class}")
+    head :internal_server_error # the portal asks again with a new ticket
   end
 
   private

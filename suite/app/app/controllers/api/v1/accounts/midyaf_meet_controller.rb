@@ -30,8 +30,8 @@ class Api::V1::Accounts::MidyafMeetController < Api::V1::Accounts::BaseControlle
     when 'invite'
       MidyafMeet.invite(params[:room].to_s, Current.account, Current.user, params[:people])
       render json: { ok: true }
-    when 'join' then render json: MidyafMeet.join(params[:room], params[:name], Current.user)
-    when 'host' then render json: MidyafMeet.host(params[:room], params[:what], params[:who], params[:track])
+    when 'join' then render json: MidyafMeet.join(params[:room], params[:name], Current.user, Current.account)
+    when 'host' then render json: MidyafMeet.host(Current.account, params[:room], params[:what], params[:who], params[:track])
     when 'key'
       return head :forbidden unless super_admin?
 

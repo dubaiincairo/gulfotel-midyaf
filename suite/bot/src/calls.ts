@@ -7,7 +7,7 @@
 // A room is not kept anywhere: its id carries its end time and our signature, so a restart does not break a link already sent.
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { verifyChatwootUser } from './tickets-service.ts';
+import type { StaffUser } from './tickets-service.ts';
 
 export const CALLS_PREFIX = '/midyaf-bot/call/';
 const ROOM_HOURS = 24;
@@ -46,17 +46,12 @@ export function relay(secret: string, host: string, who: string, now = Date.now(
   ];
 }
 
-export function createCallsHandler(secret: string, relayHost: string, chatwootUrl: string, accountId: number,
-  verify: typeof verifyChatwootUser = verifyChatwootUser) {
+export function createCallsHandler(secret: string, relayHost: string, verify: (req: IncomingMessage) => Promise<StaffUser | null>) {
   const rooms = new Map<string, Map<string, Person>>();
   const json = (res: ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
   };
   const say = (person: Person, message: unknown) => person.res?.write(`data: ${JSON.stringify(message)}\n\n`);
-  const header = (req: IncomingMessage, name: string) => {
-    const v = req.headers[name];
-    return Array.isArray(v) ? v[0] : v;
-  };
   const leave = (room: string, person: Person) => {
     const people = rooms.get(room);
     if (people?.get(person.id) !== person) return;
@@ -75,8 +70,7 @@ export function createCallsHandler(secret: string, relayHost: string, chatwootUr
 
     if (req.method === 'POST' && route === 'new') {
       req.resume();
-      const user = await verify(chatwootUrl, accountId, { token: header(req, 'x-cw-access-token'),
-        client: header(req, 'x-cw-client'), uid: header(req, 'x-cw-uid') });
+      const user = await verify(req);
       return user ? json(res, 200, { room: newRoom(secret), name: user.name }) : json(res, 401, { error: 'sign_in' });
     }
 

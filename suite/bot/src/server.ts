@@ -1,6 +1,6 @@
 // HTTP endpoint for Chatwoot's Agent Bot webhook. Checks Chatwoot's signature, answers at once, works in the background.
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { TICKETS_PREFIX } from './tickets-http.ts';
 import { CALLS_PREFIX } from './calls.ts';
 import { BRANCHES_PATH, RULES_PATH } from './rules-http.ts';
@@ -37,14 +37,15 @@ export function validSignature(secret: string, timestamp: string | undefined, si
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-export function createBotServer(bot: MenuBot, secret: string, log: (m: string) => void = console.log,
+/** What one hotel's bot answers; which hotel a request is for is decided in hotels.ts. */
+export function createBotListener(bot: MenuBot, secret: string, log: (m: string) => void = console.log,
   formAlertKey = '', tickets?: (req: IncomingMessage, res: ServerResponse) => Promise<void>, siteChat?: SiteChat,
   calls?: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
   rules?: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
-  branches?: (req: IncomingMessage, res: ServerResponse) => void): Server {
+  branches?: (req: IncomingMessage, res: ServerResponse) => void): (req: IncomingMessage, res: ServerResponse) => void {
   const seenDeliveries: string[] = [];
 
-  return createServer((req, res) => {
+  return (req, res) => {
     if (req.method === 'GET' && (req.url === '/health' || req.url === '/midyaf-bot/health')) {
       res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
       return;
@@ -147,5 +148,5 @@ export function createBotServer(bot: MenuBot, secret: string, log: (m: string) =
       }
       void bot.handleEvent(payload);
     });
-  });
+  };
 }

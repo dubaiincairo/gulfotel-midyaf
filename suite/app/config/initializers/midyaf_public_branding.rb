@@ -22,10 +22,22 @@ module MidyafPublicBranding
     return unless @global_config.is_a?(Hash)
 
     # the name the company set for itself (Settings, «شكل النظام»), else the BRAND_NAME setting
-    own = defined?(MidyafLook) ? MidyafLook.brand(request.host) : {}
+    id = sb_hotel
+    own = id ? MidyafLook.brand_of(id) : MidyafLook.brand(request.host)
     brand = (own[I18n.locale.to_s == 'ar' ? 'ar' : 'en'] || own['en'] || own['ar'] || @global_config['BRAND_NAME']).to_s.strip
     @global_config['LOGO_THUMBNAIL'] = own['icon'] if own['icon']
     @global_config['INSTALLATION_NAME'] = brand unless brand.empty?
+  end
+
+  # the hotel this widget, survey or help page belongs to
+  def sb_hotel
+    case self
+    when WidgetsController then Channel::WebWidget.where(website_token: params[:website_token].to_s).pick(:account_id)
+    when Survey::ResponsesController then Conversation.where(uuid: params[:id].to_s).pick(:account_id)
+    else Portal.where(slug: params[:slug].to_s).pick(:account_id)
+    end
+  rescue ActiveRecord::StatementInvalid
+    nil # not a survey number
   end
 end
 

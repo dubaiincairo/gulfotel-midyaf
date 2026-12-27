@@ -21,51 +21,56 @@ module MidyafBranches
 
   module_function
 
-  # { 'choices' => [{ key title label link teamId on }], 'tickets' => [{ key name en teamId }] }
-  def told
+  # { 'choices' => [{ key title label link teamId on }], 'tickets' => [{ key name en teamId }] } of one hotel
+  def told(id = MidyafAccount.id)
     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    return @told[1] if @told && now - @told[0] < 30
+    kept = (@told ||= {})[id]
+    return kept[1] if kept && now - kept[0] < 30
 
     fresh = begin
-      answer = HTTParty.get("#{URL}/midyaf-bot/branches", timeout: 1, format: :plain, follow_redirects: false)
+      answer = HTTParty.get("#{URL}/midyaf-bot/branches?account=#{id}", timeout: 1, format: :plain, follow_redirects: false)
       answer.code == 200 ? JSON.parse(answer.body) : nil
     rescue StandardError
       nil
     end
-    Rails.cache.write(KEPT, fresh) if fresh
-    fresh ||= Rails.cache.read(KEPT) || { 'choices' => [], 'tickets' => [] }
-    @told = [now, fresh]
+    Rails.cache.write("#{KEPT}/#{id}", fresh) if fresh
+    fresh ||= Rails.cache.read("#{KEPT}/#{id}") || { 'choices' => [], 'tickets' => [] }
+    @told = {} if @told.size > 500
+    @told[id] = [now, fresh]
     fresh
   end
 
-  def on_teams(list)
-    names = Team.where(id: list.pluck('teamId')).pluck(:id, :name).to_h
+  def on_teams(list, id)
+    names = Team.where(account_id: id, id: list.pluck('teamId')).pluck(:id, :name).to_h
     list.filter_map { |b| names[b['teamId']] && [names[b['teamId']], b] }.reverse.to_h.to_a.reverse.to_h
   end
 
   # name of the team => [name of the branch, booking link]
-  def all
-    on_teams(told['choices']).transform_values { |b| [b['label'].blank? || b['title'].include?(b['label']) ? b['title'] : "#{b['title']} (#{b['label']})", b['link'].to_s] }
+  def all(id = MidyafAccount.id)
+    on_teams(told(id)['choices'], id).transform_values { |b| [b['label'].blank? || b['title'].include?(b['label']) ? b['title'] : "#{b['title']} (#{b['label']})", b['link'].to_s] }
   end
 
   # name of the team => name of the branch in English, for the subject of the ticket e-mail
-  def tickets
-    on_teams(told['tickets']).transform_values { |b| b['en'].presence || b['name'] }
+  def tickets(id = MidyafAccount.id)
+    on_teams(told(id)['tickets'], id).transform_values { |b| b['en'].presence || b['name'] }
   end
 
-  # for the pages: [{ tag, team, ar, en }]
-  def page
+  # for the pages: [{ tag, team, ar, en }]; id = nil: nobody is signed in, so no branch is named
+  def page(id)
+    return [] unless id
+
+    told = told(id)
     english = told['tickets'].to_h { |b| [b['teamId'], b['en']] }
-    names = Team.where(id: told['choices'].pluck('teamId')).pluck(:id, :name).to_h
+    names = Team.where(account_id: id, id: told['choices'].pluck('teamId')).pluck(:id, :name).to_h
     told['choices'].map { |b| { tag: b['label'].to_s, team: names[b['teamId']].to_s, ar: b['label'].presence&.tr('-_', '  ') || b['title'], en: english[b['teamId']].presence || b['title'] } }
   rescue StandardError
     []
   end
 
   # the addresses Hudhud may send to a guest: the company's website and its booking pages
-  def hosts
-    site = MidyafLook.names['site']
-    links = told['choices'].filter_map { |b| URI(b['link'].to_s).host rescue nil } # rubocop:disable Style/RescueModifier
+  def hosts(id = MidyafAccount.id)
+    site = MidyafLook.names_of(id)['site']
+    links = told(id)['choices'].filter_map { |b| URI(b['link'].to_s).host rescue nil } # rubocop:disable Style/RescueModifier
     ([site, site.present? && "www.#{site.delete_prefix('www.')}", site.delete_prefix('www.')] + links).select(&:present?).map(&:downcase).uniq
   end
 end

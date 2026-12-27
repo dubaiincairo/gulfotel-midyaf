@@ -25,7 +25,7 @@ module MidyafPush
       next [words[lang == 'ar' ? 0 : 1], [sender, content].compact_blank.join(': ')] if words
       next [notification.push_message_title, ''] if content.blank?
 
-      [sender.presence || MidyafLook.names['en'], content]
+      [sender.presence || MidyafLook.names_of(notification.account_id)['en'], content]
     end
   end
 

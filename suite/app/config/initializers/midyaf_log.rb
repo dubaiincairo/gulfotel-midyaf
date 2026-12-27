@@ -2,7 +2,8 @@
 
 # Midyaf: the record of who changed, deleted or signed in (owner, 24 Dec 2026). Own table midyaf_log, made at the first start; nothing
 # of Chatwoot's tables is changed. kind 'act' = the record shown to administrators, 'close' = answers before closing, 'campaign' = one message
-# of a campaign. Only fields listed in WATCH are written with their values: never passwords, keys or channel settings.
+# of a campaign. Every line belongs to one hotel (account_id) and is read in that hotel only; a line without one is about the whole
+# installation and is shown to no hotel. Only fields listed in WATCH are written with their values: never passwords, keys or channel settings.
 module MidyafLog
   # model => [events, fields shown with old and new value, field for the name]
   WATCH = {
@@ -31,7 +32,20 @@ module MidyafLog
       CREATE TABLE IF NOT EXISTS midyaf_log (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), kind varchar(20) NOT NULL, user_id bigint, ref varchar(255), chat integer, data jsonb NOT NULL DEFAULT '{}');
       CREATE INDEX IF NOT EXISTS midyaf_log_kind_at ON midyaf_log (kind, at DESC); CREATE INDEX IF NOT EXISTS midyaf_log_ref ON midyaf_log (ref)
     SQL
+    hotels! unless db.select_value("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'midyaf_log' AND column_name = 'account_id'")
     @ready = true
+  end
+
+  # once: what was written while a copy had one hotel belongs to that hotel
+  def hotels!
+    ActiveRecord::Base.transaction do
+      db.execute('LOCK TABLE midyaf_log')
+      next if db.select_value("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'midyaf_log' AND column_name = 'account_id'")
+
+      db.execute('ALTER TABLE midyaf_log ADD COLUMN account_id bigint')
+      db.execute('UPDATE midyaf_log SET account_id = (SELECT min(id) FROM accounts)')
+      db.execute('CREATE INDEX IF NOT EXISTS midyaf_log_account ON midyaf_log (account_id, kind, id DESC)')
+    end
   end
 
   def run(sql, *values)
@@ -39,30 +53,32 @@ module MidyafLog
     db.select_all(ActiveRecord::Base.sanitize_sql([sql, *values])).to_a.map { |r| r.merge('data' => r['data'].is_a?(String) ? JSON.parse(r['data']) : r['data']) }
   end
 
-  def add(kind, user: nil, ref: nil, chat: nil, data: {})
-    run('INSERT INTO midyaf_log (kind, user_id, ref, chat, data) VALUES (?, ?, ?, ?, ?) RETURNING id, data', kind, user&.id, ref&.to_s&.first(255), chat&.display_id, data.to_json).first['id']
+  def add(kind, account: nil, user: nil, ref: nil, chat: nil, data: {})
+    run('INSERT INTO midyaf_log (account_id, kind, user_id, ref, chat, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, data', chat&.account_id || account, kind, user&.id, ref&.to_s&.first(255), chat&.display_id, data.to_json).first['id']
   end
 
-  def find(kind, ref)
-    ref.present? ? run('SELECT * FROM midyaf_log WHERE kind = ? AND ref = ? ORDER BY id DESC LIMIT 1', kind, ref.to_s).first : nil
+  def find(kind, ref, account)
+    ref.present? ? run('SELECT * FROM midyaf_log WHERE account_id = ? AND kind = ? AND ref = ? ORDER BY id DESC LIMIT 1', account, kind, ref.to_s).first : nil
   end
 
   def change(id, data)
     run('UPDATE midyaf_log SET data = ? WHERE id = ? RETURNING id, data', data.to_json, id)
   end
 
-  def rows(kind, from: nil, to: nil, user: nil, what: nil, limit: 200, before: nil)
-    where = ['kind = ?']
-    values = [kind]
+  def rows(kind, account: MidyafAccount.id, from: nil, to: nil, user: nil, what: nil, limit: 200, before: nil)
+    where = ['account_id = ?', 'kind = ?']
+    values = [account, kind]
     { 'at >= ?' => from, 'at < ?' => to, 'user_id = ?' => user, 'id < ?' => before }.each { |sql, value| where << sql and values << value if value }
     where << "data->>'what' IN (?)" and values << what if what.present?
     run("SELECT * FROM midyaf_log WHERE #{where.join(' AND ')} ORDER BY id DESC LIMIT #{limit.to_i}", *values)
   end
 
   # who did it: the signed-in person, else the system (jobs, bots)
-  def act(what, does, name: nil, chat: nil, more: {}, user: nil)
+  # accounts: the hotels it is about; else the one at work
+  def act(what, does, name: nil, chat: nil, more: {}, user: nil, accounts: nil)
     who = user || (Current.user if Current.user.is_a?(User)) || (Current.executed_by if Current.executed_by.is_a?(User))
-    add('act', user: who, chat: chat, data: { what: what, does: does, name: name.to_s[0, 160].presence, ip: Thread.current[:sb_ip] }.merge(more).compact)
+    data = { what: what, does: does, name: name.to_s[0, 160].presence, ip: Thread.current[:sb_ip] }.merge(more).compact
+    (accounts.presence || [Current.account&.id]).uniq.each { |id| add('act', account: id, user: who, chat: chat, data: data) }
   rescue StandardError => e
     Rails.logger.error("[log] #{e.class}: #{e.message.to_s[0, 200]}")
   end
@@ -71,11 +87,23 @@ module MidyafLog
     value.is_a?(String) ? value[0, 300] : value
   end
 
+  # whose record a changed row belongs in. A person can work in several hotels: seen where they work.
+  def hotels(record)
+    case record
+    when Account then [record.id]
+    when TeamMember then [record.team&.account_id]
+    when InboxMember then [record.inbox&.account_id]
+    when InstallationConfig then [Current.account&.id]
+    when User then Current.account ? [Current.account.id] : AccountUser.where(user_id: record.id).pluck(:account_id)
+    else [record.account_id]
+    end.compact
+  end
+
   def saw(record, does)
     what = record.class.base_class.name
     what = record.class.name unless WATCH.key?(what)
     _, fields, title = WATCH[what]
-    return if what == 'InstallationConfig' && QUIET.include?(record.name)
+    return if what == 'InstallationConfig' && QUIET.include?(record.name.sub(/_A\d+\z/, ''))
 
     diff = does == 'update' ? record.previous_changes.slice(*fields).transform_values { |v| v.map { |x| short(x) } } : {}
     return if does == 'update' && diff.empty? && !%w[InstallationConfig Webhook Integrations::Hook].include?(what)
@@ -83,13 +111,14 @@ module MidyafLog
 
     more = diff.present? ? { diff: diff } : {}
     name = title ? record[title] : nil
+    name = name.sub(/_A\d+\z/, '') if what == 'InstallationConfig'
     case what
     when 'AccountUser' then name = record.user&.name
     when 'TeamMember' then name = record.user&.name; more[:in] = record.team&.name
     when 'InboxMember' then name = record.user&.name; more[:in] = record.inbox&.name
     when 'Conversation' then more[:guest] = record.contact&.name
     end
-    act(what, does, name: name, chat: what == 'Conversation' ? record : nil, more: more)
+    act(what, does, name: name, chat: what == 'Conversation' ? record : nil, more: more, accounts: hotels(record))
   rescue StandardError => e
     Rails.logger.error("[log] #{e.class}: #{e.message.to_s[0, 200]}")
   end
@@ -117,12 +146,20 @@ module MidyafLog
   module SignIn
     def create
       Thread.current[:sb_ip] = request.remote_ip
-      super.tap { MidyafLog.act('User', response.successful? ? 'signin' : 'refused', user: (@resource if response.successful?), name: response.successful? ? nil : params[:email].to_s[0, 80]) if params[:email].present? || @resource }
+      super.tap { MidyafLog.act('User', response.successful? ? 'signin' : 'refused', user: (@resource if response.successful?), name: response.successful? ? nil : params[:email].to_s[0, 80], accounts: sb_hotels) if params[:email].present? || @resource }
     end
 
     def destroy
       who = current_user
-      super.tap { MidyafLog.act('User', 'signout', user: who) if who }
+      super.tap { MidyafLog.act('User', 'signout', user: who, accounts: who.account_users.pluck(:account_id)) if who }
+    end
+
+    private
+
+    # where this person works; an unknown address: the hotel whose own sign-in address was used
+    def sb_hotels
+      who = @resource || User.from_email(params[:email].to_s)
+      who ? AccountUser.where(user_id: who.id).pluck(:account_id) : [MidyafLook.at(request.host)].compact
     end
   end
 

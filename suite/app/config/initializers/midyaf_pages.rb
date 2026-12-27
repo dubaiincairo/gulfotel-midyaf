@@ -29,12 +29,13 @@ class MidyafPages
       FILES[path] || ANY.find { |start, _| path.start_with?(start) }&.last
     end
 
-    def values(host)
-      names = MidyafLook.names(host)
-      brand = MidyafLook.brand(host)
+    # id: the hotel to name; without it the hotel of the address
+    def values(host, id = nil)
+      names = id ? MidyafLook.shown_names(id) : MidyafLook.names(host)
+      brand = id ? MidyafLook.shown_brand(id) : MidyafLook.brand(host)
       home = host != MidyafLook.home_host && MidyafLook.domain?(host) ? "https://#{host}" : ENV.fetch('FRONTEND_URL', '').chomp('/')
       names.merge('host' => home.sub(%r{\Ahttps?://}, ''), 'home' => home, 'maildomain' => names['email'].split('@').last.to_s, 'icon' => brand['icon'].to_s, 'banner' => (brand['touch'] || brand['icon']).to_s,
-                  'built' => names['built'] ? '1' : '')
+                  'built' => names['built'] ? '1' : '', 'account' => id.to_s)
     end
 
     def fill(text, values, type)
@@ -46,8 +47,8 @@ class MidyafPages
     end
 
     # a text file as a person at this address reads it (Captain Hudhud reads the staff guide this way)
-    def read(name, host)
-      fill(ROOT.join(name).read, values(host), name.split('.').last)
+    def read(name, host, id = nil)
+      fill(ROOT.join(name).read, values(host, id), name.split('.').last)
     end
   end
 
@@ -66,10 +67,11 @@ class MidyafPages
   private
 
   def answer(path, name, env)
-    host = Rack::Request.new(env).host.to_s.downcase
-    body = Rails.application.executor.wrap { self.class.read(name, host) }
+    request = Rack::Request.new(env)
+    host = request.host.to_s.downcase
+    body = Rails.application.executor.wrap { self.class.read(name, host, MidyafLook.shown(request, host)) }
     tag = %("#{Digest::SHA256.hexdigest(body)[0, 24]}")
-    head = { 'cache-control' => 'no-cache', 'etag' => tag, 'x-content-type-options' => 'nosniff', 'x-robots-tag' => 'noindex, nofollow, noarchive, nosnippet' }
+    head = { 'cache-control' => 'private, no-cache', 'etag' => tag, 'x-content-type-options' => 'nosniff', 'x-robots-tag' => 'noindex, nofollow, noarchive, nosnippet' }
     head['referrer-policy'] = 'no-referrer' if path.start_with?('/call/', '/meet/')
     head['permissions-policy'] = CAMERA if path.start_with?('/call/')
     head['permissions-policy'] = "#{CAMERA}, speaker-selection=(self), screen-wake-lock=(self)" if path.start_with?('/meet/')

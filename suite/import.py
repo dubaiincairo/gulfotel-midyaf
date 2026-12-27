@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Copy the hotel features (menu bot, tickets, meetings, mailbox, white label, rules page ...) into Midyaf.
 
-    python3 suite/import.py <checkout of the source repository>
+    python3 suite/import.py <checkout of the source repository>            everything again from the source
+    python3 suite/import.py <checkout of the source repository> --save     first keeps what was changed by hand in suite/app and suite/bot
+                                                                           as the new suite/hotels.patch, then the same
 
 They are written and used first in the source system; Midyaf takes them over from there, so nothing is built twice.
 What this does, every time from zero:
@@ -12,12 +14,14 @@ What this does, every time from zero:
   3. takes out what belongs to that one client and cannot be swapped: its branches, staff lists, phone queues and channel
      numbers (EDITS in edits.py). A change whose place is not found stops the import.
   4. adds Midyaf's own files from suite/overlay: its logo and icons, and the way in from the portal
-  5. stops if one name or number of the client is left anywhere, in a file or in a file name, if its logo is drawn in a page,
+  5. makes it one program with an account for every hotel (hotels.patch): in the source there is one hotel only, so its settings, bot and log
+     are for the whole installation. A place that changed in the source stops the import, so nothing shared can slip in unseen.
+  6. stops if one name or number of the client is left anywhere, in a file or in a file name, if its logo is drawn in a page,
      or if a picture came along that nobody has looked at (pictures.txt)
 Screens, colours, menus and rules stay exactly as in the source (owner, 27 Dec 2026: "the exact chat without modifications").
-Never edit suite/app or suite/bot by hand: change the source, EDITS, or suite/overlay, and run this again.
+Never leave a change by hand in suite/app or suite/bot: change the source, EDITS or suite/overlay and run this again, or keep it with --save.
 """
-import hashlib, json, re, shutil, subprocess, sys
+import hashlib, json, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -77,6 +81,10 @@ def put(src, dest):
     else:
         shutil.copyfile(src, dest)
 
+PATCH, SAVE = HERE / 'hotels.patch', Path(tempfile.mkdtemp()) if '--save' in sys.argv else None
+if SAVE:
+    for d in (APP, BOT):
+        shutil.copytree(d, SAVE / d.name)
 for d in (APP, BOT):
     shutil.rmtree(d, ignore_errors=True)
 for target, src in files.items():
@@ -139,10 +147,26 @@ for f in sorted(OVER.rglob('*')):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(f, dest)
 
-# ---- 5. nothing of the client may be left
+# ---- 5. every hotel for itself
+if SAVE:
+    shutil.copytree(OVER, SAVE, dirs_exist_ok=True)   # Midyaf's own files are not part of the patch
+    for d in (APP, BOT):
+        shutil.copytree(d, SAVE / 'was' / d.name)
+    out = subprocess.run(['diff', '-ruN', 'was/app', 'app'], cwd=SAVE, capture_output=True, text=True).stdout + subprocess.run(['diff', '-ruN', 'was/bot', 'bot'], cwd=SAVE, capture_output=True, text=True).stdout
+    PATCH.write_text(re.sub(r'^diff -ruN .*\n', '', re.sub(r'^((?:---|\+\+\+) [^\t\n]+)\t.*$', r'\1', out, flags=re.M), flags=re.M).replace('--- was/', '--- a/').replace('\n+++ app/', '\n+++ b/app/').replace('\n+++ bot/', '\n+++ b/bot/'), encoding='utf-8')
+    shutil.rmtree(SAVE)
+done = subprocess.run(['patch', '-p1', '--fuzz=0', '--no-backup-if-mismatch', '-r', '-', '-i', str(PATCH)], cwd=HERE, capture_output=True, text=True)
+if done.returncode:
+    sys.exit(done.stdout[-3000:] + '\nimport: the source changed where hotels.patch makes a setting belong to one hotel. Look at the place, change it by hand, then --save')
+
+done = subprocess.run(['node', '--test', str(HERE / 'test/bot/hotels.test.ts')], capture_output=True, text=True)
+if done.returncode:
+    sys.exit(done.stdout[-3000:] + '\nimport: the bot does not keep the hotels apart')
+
+# ---- 6. nothing of the client may be left
 bad = re.compile('|'.join(map(pattern, order)) + r'|swiss[ _-]?blue', re.I)
 left = 0
-for f in sorted([*APP.rglob('*'), *BOT.rglob('*'), *(HERE / 'setup').glob('*'), HERE / 'Caddyfile', HERE / 'edits.py', *OVER.rglob('*')]):
+for f in sorted([*APP.rglob('*'), *BOT.rglob('*'), *(HERE / 'setup').glob('*'), PATCH, HERE / 'Caddyfile', HERE / 'edits.py', *OVER.rglob('*')]):
     if not f.is_file():
         continue
     if bad.search(str(f.relative_to(HERE))):

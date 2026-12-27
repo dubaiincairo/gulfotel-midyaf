@@ -1,0 +1,1164 @@
+--- a/app/app/controllers/api/v1/accounts/midyaf_meet_controller.rb
++++ b/app/app/controllers/api/v1/accounts/midyaf_meet_controller.rb
+@@ -30,8 +30,8 @@
+     when 'invite'
+       MidyafMeet.invite(params[:room].to_s, Current.account, Current.user, params[:people])
+       render json: { ok: true }
+-    when 'join' then render json: MidyafMeet.join(params[:room], params[:name], Current.user)
+-    when 'host' then render json: MidyafMeet.host(params[:room], params[:what], params[:who], params[:track])
++    when 'join' then render json: MidyafMeet.join(params[:room], params[:name], Current.user, Current.account)
++    when 'host' then render json: MidyafMeet.host(Current.account, params[:room], params[:what], params[:who], params[:track])
+     when 'key'
+       return head :forbidden unless super_admin?
+ 
+--- a/app/app/services/midyaf_hudhud_agent.rb
++++ b/app/app/services/midyaf_hudhud_agent.rb
+@@ -210,7 +210,7 @@
+     pages = Rails.cache.fetch("hudhud_agent/guide/2/#{@lang}/#{MidyafLook.names_of(@account.id)['ar']}", expires_in: 1.hour) do
+       raise MidyafAssistant::Failed, 'guide' unless MidyafPages::ROOT.join(format(GUIDE, @lang)).file?
+ 
+-      JSON.parse(MidyafPages.read(format(GUIDE, @lang), URI(MidyafLook.address(@account.id)).host.to_s)).map do |a|
++      JSON.parse(MidyafPages.read(format(GUIDE, @lang), URI(MidyafLook.address(@account.id)).host.to_s, @account.id)).map do |a|
+         { 'id' => a['id'], 'text' => "Article #{a['id']}: #{a['t']}\n#{Nokogiri::HTML.fragment(a['h'].to_s.gsub(%r{</(p|li|h\d|tr|td|th)>}, "\\0\n")).text.lines.map(&:squish).reject(&:empty?).join("\n")}" }
+       end
+     end
+--- a/app/app/views/layouts/vueapp.html.erb
++++ b/app/app/views/layouts/vueapp.html.erb
+@@ -1,8 +1,9 @@
+ <!DOCTYPE html>
+ <%# White label (owner, 27 Dec 2026): name, logos and icon of the company behind this address, set on the page «شكل النظام»; {} = the built-in ones: midyaf_look.rb %>
+ <%
+-  sb_brand = MidyafLook.brand(request.host).slice('ar', 'en', *MidyafLook::IMAGES)
+-  sb_names = MidyafLook.names(request.host)
++  sb_hotel = MidyafLook.shown(request)
++  sb_brand = MidyafLook.shown_brand(sb_hotel).slice('ar', 'en', *MidyafLook::IMAGES)
++  sb_names = MidyafLook.shown_names(sb_hotel)
+   sb_ar, sb_en, sb_built = sb_names.values_at('ar', 'en', 'built')
+   @global_config['INSTALLATION_NAME'] = @global_config['BRAND_NAME'] = sb_en if sb_brand['ar'] || sb_brand['en'] || !sb_built
+   @global_config['LOGO'] = sb_brand['logo'] || sb_brand['light'] || @global_config['LOGO']
+@@ -42,7 +43,7 @@
+     <script>
+       window.SB_BRAND = <%= raw ERB::Util.json_escape(sb_brand.merge(sb_names.except('built', 'email')).merge('own' => !sb_built).to_json) %>;
+       window.SB_NM = String(<%= raw ERB::Util.json_escape(sb_en.to_json) %>).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; });   // the app's name on the phone, as in manifest.json
+-      window.SB_BRANCHES = <%= raw ERB::Util.json_escape((defined?(MidyafBranches) ? MidyafBranches.page : []).to_json) %>;   // what the menu bot offers: tag, team, names
++      window.SB_BRANCHES = <%= raw ERB::Util.json_escape(MidyafBranches.page(MidyafAccount.signed_in(request)).to_json) %>;   // what the menu bot offers: tag, team, names
+       window.SB_WM = function (en) { return SB_BRAND.light || SB_BRAND.logo || '/brand-assets/midyaf/wordmark-' + (en ? 'en' : 'ar') + '.svg'; };   // the logo on a dark picture
+       if (SB_BRAND.light || SB_BRAND.logo) { document.documentElement.classList.add('sb-brand'); document.documentElement.style.setProperty('--sb-logo', 'url(' + SB_WM() + ')'); }
+     </script>
+@@ -692,7 +693,7 @@
+         function path() { var b = box(); return b ? '/app/accounts/' + window.SB_MENU.acct() + '/inbox/' + b.id : ''; }
+         window.SB_TICKETS_AT = function () { var p = path(); return !!p && window.SB_MENU.here(p); };
+         function page() { return /\/dashboard$/.test(location.pathname) && /[?&]tickets=1/.test(location.search); } function to() { return '/app/accounts/' + ((location.pathname.match(/accounts\/(\d+)/) || [0, 1])[1]) + '/dashboard?tickets=1'; }
+-        var asked = 0; function code() { if (window.SB_DESK || asked) return; asked = 1; var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-tickets.js?v=5'; s.onload = desk; s.onerror = function () { asked = 0; }; document.head.appendChild(s); } setTimeout(code, 5000);
++        var asked = 0; function code() { if (window.SB_DESK || asked) return; asked = 1; var s = document.createElement('script'); s.src = '/brand-assets/midyaf/sb-tickets.js?v=6'; s.onload = desk; s.onerror = function () { asked = 0; }; document.head.appendChild(s); } setTimeout(code, 5000);
+         function desk() { var main = page() && document.querySelector('#app main'); if (window.SB_DESK) window.SB_DESK(main || null); else if (main) code(); name(); }
+         window.SB_TICKETS = function () {
+           window.SB_MENU.vueApp().config.globalProperties.$router.push(to()); setTimeout(desk, 60);
+@@ -1228,7 +1229,7 @@
+         }
+         function askLinks() {
+           links(); if (Date.now() - linkAt < 60000) return; linkAt = Date.now();
+-          fetch('/midyaf/channels.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (j) { LINK = j; if (!Object.keys(j).length) linkAt = 0; links(); });
++          fetch('/midyaf/channels.json?account=' + ((location.pathname.match(/\/accounts\/(\d+)/) || [])[1] || ''), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).catch(function () { return {}; }).then(function (j) { LINK = j; if (!Object.keys(j).length) linkAt = 0; links(); });
+         }
+         // computers (owner, 22 Dec 2026: the phone's card "by a style that is suitable for the web"): the pencil beside the search box
+         // opens the same create menu as a small drop-down; Chatwoot's own "new conversation" stays as its last line
+@@ -2363,7 +2364,7 @@
+           var t = Date.now(), d = desk(), jobs = [api('/conversations/meta', { status: 'open', conversation_type: 'unattended' }).then(function (r) { N.wait = r.meta.mine_count; }), api('/midyaf_home', { new: 1 }).then(function (r) { N.fresh = r.fresh; N.all = !!r.all; }),
+             d ? api('/conversations', { status: 'open', inbox_id: d.id, assignee_type: 'all', page: 1, sort_by: 'created_at_asc' }).then(function (r) { N.late = near(r.data.payload); }) : null,
+             api('/midyaf_meet/list', { quick: 1 }).then(function (r) { N.meet = r.configured ? r.meetings || [] : null; }, function () { N.meet = null; }),
+-            fetch('/midyaf/channels.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (r) { N.link = r; N.at = new Date(); })];
++            fetch('/midyaf/channels.json?account=' + ((location.pathname.match(/\/accounts\/(\d+)/) || [])[1] || ''), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (r) { N.link = r; N.at = new Date(); })];
+           if (t - (N.mailAt || 0) > 3e5) { N.mailAt = t; jobs.push(api('/midyaf_mailbox').then(function (r) { if (!r.ready) { N.mail = null; return; } if (!r.connected || r.ended) { N.mail = 'no'; return; } return api('/midyaf_mailbox/unread').then(function (u) { N.mailIn = u.folders || {}; N.mail = Object.keys(N.mailIn).reduce(function (n, k) { return n + N.mailIn[k]; }, 0); }); }, function () { N.mail = null; })); }
+           jobs.forEach(function (j) { if (j) j.then(fill, function () {}); }); Promise.all(jobs.slice(0, 5).map(function (j) { return j && j.then(null, function () {}); })).then(function () { window.SB_LAND.fed = 1; });   // the first five decide the form of the page (SB_READY)
+         }
+@@ -4476,7 +4477,7 @@
+     <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
+     <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
+     <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>
+-    <script src="/brand-assets/midyaf/sb-bot.js?v=2" defer></script>
++    <script src="/brand-assets/midyaf/sb-bot.js?v=3" defer></script>
+     <%# Google reviews as a channel, answered from the chats (owner, 24 Dec 2026): brand-assets/midyaf/sb-reviews.js, server midyaf_reviews.rb %>
+     <script src="/brand-assets/midyaf/sb-reviews.js?v=2" defer></script>
+   </body>
+--- a/app/config/initializers/midyaf_assistant.rb
++++ b/app/config/initializers/midyaf_assistant.rb
+@@ -10,7 +10,7 @@
+ #   GET  /api/v1/accounts/:account_id/midyaf_assistant           -> everything the page shows      ?job=<id> -> result of "ask" / "learn"
+ #   POST … do=faq_save|faq_delete|page_save|file_save|page_delete|site|rules|gap_delete|suggestion_delete|ask|learn
+ # Everyone in the account reads and tries it (60 questions an hour each); administrators change it. AI key: midyaf_claude.rb.
+-# Kept in one installation_configs row. Answers take longer than a web request may, so they run in a thread and the page asks for them.
++# Kept in one installation_configs row for each hotel. Answers take longer than a web request may, so they run in a thread and the page asks for them.
+ require 'resolv'
+ 
+ module MidyafAssistant
+@@ -37,8 +37,9 @@
+ 
+   module_function
+ 
++  # of the hotel at work, see midyaf_account.rb
+   def row
+-    InstallationConfig.find_by(name: CONFIG)
++    MidyafAccount.row(CONFIG)
+   end
+ 
+   def data(config = row)
+@@ -51,21 +52,20 @@
+ 
+   # the company's website and name, from the page «شكل النظام»
+   def site_host
+-    MidyafLook.names['site'].delete_prefix('www.')
++    MidyafLook.names_of(MidyafAccount.id)['site'].delete_prefix('www.')
+   end
+ 
+   def company
+-    MidyafLook.names['en']
++    MidyafLook.names_of(MidyafAccount.id)['en']
+   end
+ 
+   # Two people may save at the same moment: each change is made on the row as it is now
+   def change
+-    config = row || InstallationConfig.create!(name: CONFIG, locked: true, value: data(nil))
++    config = MidyafAccount.row!(CONFIG, nil, data(nil))
+     config.with_lock do
+       now = data(config)
+       yield now
+-      config.value = now
+-      config.save!
++      MidyafAccount.put(config, now)
+     end
+   end
+ 
+@@ -279,25 +279,32 @@
+ 
+   def start
+     job = SecureRandom.hex(12)
+-    Rails.cache.write("midyaf_assistant/#{job}", { 'wait' => true }, expires_in: 10.minutes)
++    account = Current.account
++    place = place(job)
++    Rails.cache.write(place, { 'wait' => true }, expires_in: 10.minutes)
+     Thread.new do
+       Rails.application.executor.wrap do
+-        result = begin
+-          yield ->(step) { Rails.cache.write("midyaf_assistant/#{job}", { 'wait' => true, 'step' => step }, expires_in: 10.minutes) }
++        result = MidyafAccount.with(account) do
++          yield ->(step) { Rails.cache.write(place, { 'wait' => true, 'step' => step }, expires_in: 10.minutes) }
+         rescue Failed => e
+           { 'error' => e.message }
+         rescue StandardError => e
+           Rails.logger.error("[midyaf assistant] #{e.class}: #{e.message.to_s[0, 300]}")
+           { 'error' => 'failed' }
+         end
+-        Rails.cache.write("midyaf_assistant/#{job}", result, expires_in: 10.minutes)
++        Rails.cache.write(place, result, expires_in: 10.minutes)
+       end
+     end
+     job
+   end
+ 
++  # a result can be fetched in the hotel that asked, nowhere else
++  def place(job)
++    "midyaf_assistant/#{MidyafAccount.id}/#{job}"
++  end
++
+   def job(id)
+-    Rails.cache.read("midyaf_assistant/#{id}") || { 'error' => 'failed' }
++    Rails.cache.read(place(id)) || { 'error' => 'failed' }
+   end
+ end
+ 
+--- a/app/config/initializers/midyaf_bot.rb
++++ b/app/config/initializers/midyaf_bot.rb
+@@ -21,51 +21,56 @@
+ 
+   module_function
+ 
+-  # { 'choices' => [{ key title label link teamId on }], 'tickets' => [{ key name en teamId }] }
+-  def told
++  # { 'choices' => [{ key title label link teamId on }], 'tickets' => [{ key name en teamId }] } of one hotel
++  def told(id = MidyafAccount.id)
+     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+-    return @told[1] if @told && now - @told[0] < 30
++    kept = (@told ||= {})[id]
++    return kept[1] if kept && now - kept[0] < 30
+ 
+     fresh = begin
+-      answer = HTTParty.get("#{URL}/midyaf-bot/branches", timeout: 1, format: :plain, follow_redirects: false)
++      answer = HTTParty.get("#{URL}/midyaf-bot/branches?account=#{id}", timeout: 1, format: :plain, follow_redirects: false)
+       answer.code == 200 ? JSON.parse(answer.body) : nil
+     rescue StandardError
+       nil
+     end
+-    Rails.cache.write(KEPT, fresh) if fresh
+-    fresh ||= Rails.cache.read(KEPT) || { 'choices' => [], 'tickets' => [] }
+-    @told = [now, fresh]
++    Rails.cache.write("#{KEPT}/#{id}", fresh) if fresh
++    fresh ||= Rails.cache.read("#{KEPT}/#{id}") || { 'choices' => [], 'tickets' => [] }
++    @told = {} if @told.size > 500
++    @told[id] = [now, fresh]
+     fresh
+   end
+ 
+-  def on_teams(list)
+-    names = Team.where(id: list.pluck('teamId')).pluck(:id, :name).to_h
++  def on_teams(list, id)
++    names = Team.where(account_id: id, id: list.pluck('teamId')).pluck(:id, :name).to_h
+     list.filter_map { |b| names[b['teamId']] && [names[b['teamId']], b] }.reverse.to_h.to_a.reverse.to_h
+   end
+ 
+   # name of the team => [name of the branch, booking link]
+-  def all
+-    on_teams(told['choices']).transform_values { |b| [b['label'].blank? || b['title'].include?(b['label']) ? b['title'] : "#{b['title']} (#{b['label']})", b['link'].to_s] }
++  def all(id = MidyafAccount.id)
++    on_teams(told(id)['choices'], id).transform_values { |b| [b['label'].blank? || b['title'].include?(b['label']) ? b['title'] : "#{b['title']} (#{b['label']})", b['link'].to_s] }
+   end
+ 
+   # name of the team => name of the branch in English, for the subject of the ticket e-mail
+-  def tickets
+-    on_teams(told['tickets']).transform_values { |b| b['en'].presence || b['name'] }
++  def tickets(id = MidyafAccount.id)
++    on_teams(told(id)['tickets'], id).transform_values { |b| b['en'].presence || b['name'] }
+   end
+ 
+-  # for the pages: [{ tag, team, ar, en }]
+-  def page
++  # for the pages: [{ tag, team, ar, en }]; id = nil: nobody is signed in, so no branch is named
++  def page(id)
++    return [] unless id
++
++    told = told(id)
+     english = told['tickets'].to_h { |b| [b['teamId'], b['en']] }
+-    names = Team.where(id: told['choices'].pluck('teamId')).pluck(:id, :name).to_h
++    names = Team.where(account_id: id, id: told['choices'].pluck('teamId')).pluck(:id, :name).to_h
+     told['choices'].map { |b| { tag: b['label'].to_s, team: names[b['teamId']].to_s, ar: b['label'].presence&.tr('-_', '  ') || b['title'], en: english[b['teamId']].presence || b['title'] } }
+   rescue StandardError
+     []
+   end
+ 
+   # the addresses Hudhud may send to a guest: the company's website and its booking pages
+-  def hosts
+-    site = MidyafLook.names['site']
+-    links = told['choices'].filter_map { |b| URI(b['link'].to_s).host rescue nil } # rubocop:disable Style/RescueModifier
++  def hosts(id = MidyafAccount.id)
++    site = MidyafLook.names_of(id)['site']
++    links = told(id)['choices'].filter_map { |b| URI(b['link'].to_s).host rescue nil } # rubocop:disable Style/RescueModifier
+     ([site, site.present? && "www.#{site.delete_prefix('www.')}", site.delete_prefix('www.')] + links).select(&:present?).map(&:downcase).uniq
+   end
+ end
+--- a/app/config/initializers/midyaf_channel_status.rb
++++ b/app/config/initializers/midyaf_channel_status.rb
+@@ -2,22 +2,25 @@
+ 
+ # Midyaf (owner, 22 Dec 2026: "add the connectivity status for every channel, not only the not connected").
+ # GET /midyaf/channels.json -> { "<inbox id>": "ok" | "down" | "unknown" }, shown in the Channels menu (vueapp.html.erb).
+-# Each channel is really asked, at most once every 5 minutes for everybody together:
++# Only the channels of the hotel the signed-in person works in (?account=<id>, else the last one used); nobody signed in: {}.
++# Each channel is really asked, at most once every 5 minutes for everybody of the hotel together:
+ #   WhatsApp  : Meta says the number is CONNECTED          Facebook : the page still sends its messages to our app
+ #   Instagram : Meta accepts the account's key             E-mail   : the mailbox accepts the login
+ #   Tickets, website agents : our own bot answers           Google reviews : the last round at Google worked
+-# "unknown" = the check itself could not finish (time-out). No names, keys or numbers are returned, so no login is needed.
++# "unknown" = the check itself could not finish (time-out). No names, keys or numbers are returned.
+ module MidyafChannelStatus
+   GRAPH = 'https://graph.facebook.com/v22.0'
+   module_function
+ 
+-  def call(_env)
+-    body = Rails.cache.fetch('midyaf_channel_status', expires_in: 5.minutes, race_condition_ttl: 30.seconds) { check }
++  def call(env)
++    request = ActionDispatch::Request.new(env)
++    id = MidyafAccount.signed_in(request, request.params['account'])
++    body = id ? Rails.cache.fetch("midyaf_channel_status/#{id}", expires_in: 5.minutes, race_condition_ttl: 30.seconds) { check(id) } : {}
+     [200, { 'content-type' => 'application/json', 'cache-control' => 'no-store' }, [body.to_json]]
+   end
+ 
+-  def check
+-    Inbox.includes(:channel).map { |inbox| [inbox.id, probe(inbox.channel)] }
++  def check(id)
++    Inbox.where(account_id: id).includes(:channel).map { |inbox| [inbox.id, probe(inbox.channel)] }
+          .map { |id, job| [id, Thread.new { run(job) }] }
+          .to_h { |id, thread| [id, thread.value] }
+   end
+@@ -44,7 +47,7 @@
+     when Channel::FacebookPage then facebook(channel.page_id, channel.page_access_token)
+     when Channel::Instagram then instagram(channel.access_token)
+     when Channel::Email then mail(channel)
+-    else -> { HTTParty.get('http://bot:3100/health', timeout: 5).success? }
++    else -> { HTTParty.get("#{MidyafBranches::URL}/health", timeout: 5).success? }
+     end
+   end
+ 
+--- a/app/config/initializers/midyaf_claude.rb
++++ b/app/config/initializers/midyaf_claude.rb
+@@ -108,7 +108,7 @@
+     def claude_chat(model, messages, schema, tools)
+       system = messages.find { |m| m[:role] == 'system' }&.dig(:content)
+       # "suggest a reply" writes from the hotel's own answers and rules (midyaf_assistant.rb)
+-      system = [system, MidyafAssistant.instructions(messages.last[:content].to_s.last(3000))].compact.join("\n\n") if is_a?(Captain::ReplySuggestionService)
++      system = [system, MidyafAccount.with(account) { MidyafAssistant.instructions(messages.last[:content].to_s.last(3000)) }].compact.join("\n\n") if is_a?(Captain::ReplySuggestionService)
+       chat = MidyafClaude.chat(model, system, schema)
+       tools.each { |tool| chat.with_tools(tool) }
+       chat
+--- a/app/config/initializers/midyaf_codes.rb
++++ b/app/config/initializers/midyaf_codes.rb
+@@ -89,10 +89,11 @@
+   end
+ 
+   def proposals(account_id)
+-    return {} unless account_id.to_s == TICKETS_ACCOUNT && File.file?(TICKETS) && File.size(TICKETS) < 20.megabytes
++    file = account_id.to_s == TICKETS_ACCOUNT ? TICKETS : File.join(File.dirname(TICKETS), "a#{account_id.to_i}", File.basename(TICKETS)) # as the bot keeps them
++    return {} unless File.file?(file) && File.size(file) < 20.megabytes
+ 
+     has = settings(account_id)['numbers'].to_h
+-    list = JSON.parse(File.read(TICKETS))['staff'].to_h.transform_values { |x| clean(x['phone']) }.compact.reject { |id, to| has.key?(id) || has.value?(to) }
++    list = JSON.parse(File.read(file))['staff'].to_h.transform_values { |x| clean(x['phone']) }.compact.reject { |id, to| has.key?(id) || has.value?(to) }
+     list = list.reject { |_, to| list.values.count(to) > 1 }
+     list.slice(*AccountUser.where(account_id: account_id, user_id: list.keys).pluck(:user_id).map(&:to_s))
+   rescue StandardError => e
+--- a/app/config/initializers/midyaf_hudhud.rb
++++ b/app/config/initializers/midyaf_hudhud.rb
+@@ -9,7 +9,7 @@
+ #     "trial" writes the answer as a private note, so nothing reaches the guest.
+ # Rules that code enforces, whatever the model says: quiet when a person wrote in the last 6 hours or while the menu bot is asking; at most 8
+ # answers per visit and 300 a day; a link that is not ours, or a price that is not in the information, is never sent: a person takes over.
+-# Kept in one installation_configs row (keys encrypted); per chat in conversations.additional_attributes.sb_hudhud / sb_topics, per guest in
++# Kept in one installation_configs row for each hotel (keys encrypted); per chat in conversations.additional_attributes.sb_hudhud / sb_topics, per guest in
+ # contacts.additional_attributes.sb_memory. Requests: midyaf_hudhud_controller.rb. Screens: sb-assistant.js (page), sb-hudhud.js (in a chat).
+ # Written against Chatwoot v4.19.0: re-check AsyncDispatcher#listeners and MessagesController#translate_message on upgrades.
+ module MidyafHudhud
+@@ -17,7 +17,6 @@
+   NAME = 'القائد هُدهُد'
+   ZONE = 'Asia/Riyadh'
+  GUEST_CHANNELS = %w[Channel::Whatsapp Channel::FacebookPage Channel::Instagram Channel::Tiktok].freeze
+-  OWN_NUMBERS = %w[966800000001 966500000049].freeze
+   STAFF_LABEL = 'موظف'
+   ASK_LABEL = 'طلب-موظف'
+   HIDDEN_LABELS = /\A(قسم-|موقع-|تذكرة|موظف|خارج-الدوام|نموذج-الموقع|طلب-موظف)/
+@@ -57,23 +56,22 @@
+ 
+   # ---- settings
+   def row
+-    InstallationConfig.find_by(name: CONFIG)
++    MidyafAccount.row(CONFIG)
+   end
+ 
+   def data(config = row)
+     kept = (config&.value || {}).to_h.deep_stringify_keys
+-    names = MidyafLook.names
++    names = MidyafLook.names_of(MidyafAccount.id)
+     first = START.merge('auto' => START['auto'].merge('hello_ar' => START['auto']['hello_ar'].sub('{company}', names['ar']), 'hello_en' => START['auto']['hello_en'].sub('{company}', names['en'])))
+     first.to_h { |k, v| [k, v.is_a?(Hash) ? v.merge(kept[k] || {}) : (kept[k] || v)] }
+   end
+ 
+   def change
+-    config = row || InstallationConfig.create!(name: CONFIG, locked: true, value: {})
++    config = MidyafAccount.row!(CONFIG)
+     config.with_lock do
+       now = data(config).deep_dup
+       yield now
+-      config.value = now
+-      config.save!
++      MidyafAccount.put(config, now)
+     end
+   end
+ 
+@@ -99,7 +97,7 @@
+   end
+ 
+   def company
+-    MidyafLook.names['en']
++    MidyafLook.names_of(MidyafAccount.id)['en']
+   end
+ 
+   def teams(account)
+@@ -199,11 +197,17 @@
+     chat.messages.where(message_type: :outgoing, private: false, created_at: since..).where(sender_type: ['User', nil]).where.not(content_type: :input_csat).exists?
+   end
+ 
++  # another WhatsApp number of the same hotel: two automatic answers would talk to each other
++  def own_number?(chat)
++    phone = chat.contact.phone_number.to_s.gsub(/\D/, '')
++    phone.present? && Channel::Whatsapp.where(account_id: chat.account_id).pluck(:phone_number).any? { |n| n.to_s.gsub(/\D/, '') == phone }
++  end
++
+   def duty(chat)
+     auto = data['auto']
+     return if auto['mode'] == 'off' || !MidyafClaude.key || !hours?(auto)
+     return unless chat.open? && auto['teams'].include?(chat.team_id) && auto['inboxes'].include?(chat.inbox_id)
+-    return if chat.contact.nil? || chat.contact.blocked? || OWN_NUMBERS.include?(chat.contact.phone_number.to_s.gsub(/\D/, ''))
++    return if chat.contact.nil? || chat.contact.blocked? || own_number?(chat)
+     return if chat.label_list.include?(STAFF_LABEL) || person_wrote?(chat) || visit(chat).to_h['quiet']
+ 
+     auto
+@@ -567,7 +571,7 @@
+       chat = message.conversation
+       return if message.private? || GUEST_CHANNELS.exclude?(chat&.inbox&.channel_type)
+ 
+-      message.incoming? ? guest_wrote(message, chat) : person_wrote(message, chat)
++      MidyafAccount.with(chat.account) { message.incoming? ? guest_wrote(message, chat) : person_wrote(message, chat) }
+     rescue StandardError => e
+       Rails.logger.error("[hudhud] #{e.class}: #{e.message.to_s[0, 300]}")
+     end
+@@ -622,14 +626,15 @@
+   discard_on(StandardError) { |_, e| Rails.logger.error("[hudhud] #{e.class}: #{e.message.to_s[0, 300]}") }
+ 
+   def perform(what, id)
+-    return Conversation.find_by(id: id)&.then { |chat| MidyafHudhud.after(chat) } if what == 'after'
+-
+-    message = Message.find_by(id: id) or return
+-    case what
+-    when 'reply' then MidyafHudhud.reply(message)
+-    when 'close' then MidyafHudhud.close(message)
+-    when 'voice' then MidyafHudhud.listen(message)
+-    when 'translate' then MidyafHudhud.translate!(message, 'ar')
++    about = (what == 'after' ? Conversation : Message).find_by(id: id) or return
++    MidyafAccount.with(about.account) do # the hotel of this chat, never another one
++      case what
++      when 'after' then MidyafHudhud.after(about)
++      when 'reply' then MidyafHudhud.reply(about)
++      when 'close' then MidyafHudhud.close(about)
++      when 'voice' then MidyafHudhud.listen(about)
++      when 'translate' then MidyafHudhud.translate!(about, 'ar')
++      end
+     end
+   end
+ end
+--- a/app/config/initializers/midyaf_log.rb
++++ b/app/config/initializers/midyaf_log.rb
+@@ -2,7 +2,8 @@
+ 
+ # Midyaf: the record of who changed, deleted or signed in (owner, 24 Dec 2026). Own table midyaf_log, made at the first start; nothing
+ # of Chatwoot's tables is changed. kind 'act' = the record shown to administrators, 'close' = answers before closing, 'campaign' = one message
+-# of a campaign. Only fields listed in WATCH are written with their values: never passwords, keys or channel settings.
++# of a campaign. Every line belongs to one hotel (account_id) and is read in that hotel only; a line without one is about the whole
++# installation and is shown to no hotel. Only fields listed in WATCH are written with their values: never passwords, keys or channel settings.
+ module MidyafLog
+   # model => [events, fields shown with old and new value, field for the name]
+   WATCH = {
+@@ -31,38 +32,53 @@
+       CREATE TABLE IF NOT EXISTS midyaf_log (id bigserial PRIMARY KEY, at timestamptz NOT NULL DEFAULT now(), kind varchar(20) NOT NULL, user_id bigint, ref varchar(255), chat integer, data jsonb NOT NULL DEFAULT '{}');
+       CREATE INDEX IF NOT EXISTS midyaf_log_kind_at ON midyaf_log (kind, at DESC); CREATE INDEX IF NOT EXISTS midyaf_log_ref ON midyaf_log (ref)
+     SQL
++    hotels! unless db.select_value("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'midyaf_log' AND column_name = 'account_id'")
+     @ready = true
+   end
+ 
++  # once: what was written while a copy had one hotel belongs to that hotel
++  def hotels!
++    ActiveRecord::Base.transaction do
++      db.execute('LOCK TABLE midyaf_log')
++      next if db.select_value("SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'midyaf_log' AND column_name = 'account_id'")
++
++      db.execute('ALTER TABLE midyaf_log ADD COLUMN account_id bigint')
++      db.execute('UPDATE midyaf_log SET account_id = (SELECT min(id) FROM accounts)')
++      db.execute('CREATE INDEX IF NOT EXISTS midyaf_log_account ON midyaf_log (account_id, kind, id DESC)')
++    end
++  end
++
+   def run(sql, *values)
+     ready!
+     db.select_all(ActiveRecord::Base.sanitize_sql([sql, *values])).to_a.map { |r| r.merge('data' => r['data'].is_a?(String) ? JSON.parse(r['data']) : r['data']) }
+   end
+ 
+-  def add(kind, user: nil, ref: nil, chat: nil, data: {})
+-    run('INSERT INTO midyaf_log (kind, user_id, ref, chat, data) VALUES (?, ?, ?, ?, ?) RETURNING id, data', kind, user&.id, ref&.to_s&.first(255), chat&.display_id, data.to_json).first['id']
++  def add(kind, account: nil, user: nil, ref: nil, chat: nil, data: {})
++    run('INSERT INTO midyaf_log (account_id, kind, user_id, ref, chat, data) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, data', chat&.account_id || account, kind, user&.id, ref&.to_s&.first(255), chat&.display_id, data.to_json).first['id']
+   end
+ 
+-  def find(kind, ref)
+-    ref.present? ? run('SELECT * FROM midyaf_log WHERE kind = ? AND ref = ? ORDER BY id DESC LIMIT 1', kind, ref.to_s).first : nil
++  def find(kind, ref, account)
++    ref.present? ? run('SELECT * FROM midyaf_log WHERE account_id = ? AND kind = ? AND ref = ? ORDER BY id DESC LIMIT 1', account, kind, ref.to_s).first : nil
+   end
+ 
+   def change(id, data)
+     run('UPDATE midyaf_log SET data = ? WHERE id = ? RETURNING id, data', data.to_json, id)
+   end
+ 
+-  def rows(kind, from: nil, to: nil, user: nil, what: nil, limit: 200, before: nil)
+-    where = ['kind = ?']
+-    values = [kind]
++  def rows(kind, account: MidyafAccount.id, from: nil, to: nil, user: nil, what: nil, limit: 200, before: nil)
++    where = ['account_id = ?', 'kind = ?']
++    values = [account, kind]
+     { 'at >= ?' => from, 'at < ?' => to, 'user_id = ?' => user, 'id < ?' => before }.each { |sql, value| where << sql and values << value if value }
+     where << "data->>'what' IN (?)" and values << what if what.present?
+     run("SELECT * FROM midyaf_log WHERE #{where.join(' AND ')} ORDER BY id DESC LIMIT #{limit.to_i}", *values)
+   end
+ 
+   # who did it: the signed-in person, else the system (jobs, bots)
+-  def act(what, does, name: nil, chat: nil, more: {}, user: nil)
++  # accounts: the hotels it is about; else the one at work
++  def act(what, does, name: nil, chat: nil, more: {}, user: nil, accounts: nil)
+     who = user || (Current.user if Current.user.is_a?(User)) || (Current.executed_by if Current.executed_by.is_a?(User))
+-    add('act', user: who, chat: chat, data: { what: what, does: does, name: name.to_s[0, 160].presence, ip: Thread.current[:sb_ip] }.merge(more).compact)
++    data = { what: what, does: does, name: name.to_s[0, 160].presence, ip: Thread.current[:sb_ip] }.merge(more).compact
++    (accounts.presence || [Current.account&.id]).uniq.each { |id| add('act', account: id, user: who, chat: chat, data: data) }
+   rescue StandardError => e
+     Rails.logger.error("[log] #{e.class}: #{e.message.to_s[0, 200]}")
+   end
+@@ -71,11 +87,23 @@
+     value.is_a?(String) ? value[0, 300] : value
+   end
+ 
++  # whose record a changed row belongs in. A person can work in several hotels: seen where they work.
++  def hotels(record)
++    case record
++    when Account then [record.id]
++    when TeamMember then [record.team&.account_id]
++    when InboxMember then [record.inbox&.account_id]
++    when InstallationConfig then [Current.account&.id]
++    when User then Current.account ? [Current.account.id] : AccountUser.where(user_id: record.id).pluck(:account_id)
++    else [record.account_id]
++    end.compact
++  end
++
+   def saw(record, does)
+     what = record.class.base_class.name
+     what = record.class.name unless WATCH.key?(what)
+     _, fields, title = WATCH[what]
+-    return if what == 'InstallationConfig' && QUIET.include?(record.name)
++    return if what == 'InstallationConfig' && QUIET.include?(record.name.sub(/_A\d+\z/, ''))
+ 
+     diff = does == 'update' ? record.previous_changes.slice(*fields).transform_values { |v| v.map { |x| short(x) } } : {}
+     return if does == 'update' && diff.empty? && !%w[InstallationConfig Webhook Integrations::Hook].include?(what)
+@@ -83,13 +111,14 @@
+ 
+     more = diff.present? ? { diff: diff } : {}
+     name = title ? record[title] : nil
++    name = name.sub(/_A\d+\z/, '') if what == 'InstallationConfig'
+     case what
+     when 'AccountUser' then name = record.user&.name
+     when 'TeamMember' then name = record.user&.name; more[:in] = record.team&.name
+     when 'InboxMember' then name = record.user&.name; more[:in] = record.inbox&.name
+     when 'Conversation' then more[:guest] = record.contact&.name
+     end
+-    act(what, does, name: name, chat: what == 'Conversation' ? record : nil, more: more)
++    act(what, does, name: name, chat: what == 'Conversation' ? record : nil, more: more, accounts: hotels(record))
+   rescue StandardError => e
+     Rails.logger.error("[log] #{e.class}: #{e.message.to_s[0, 200]}")
+   end
+@@ -117,12 +146,20 @@
+   module SignIn
+     def create
+       Thread.current[:sb_ip] = request.remote_ip
+-      super.tap { MidyafLog.act('User', response.successful? ? 'signin' : 'refused', user: (@resource if response.successful?), name: response.successful? ? nil : params[:email].to_s[0, 80]) if params[:email].present? || @resource }
++      super.tap { MidyafLog.act('User', response.successful? ? 'signin' : 'refused', user: (@resource if response.successful?), name: response.successful? ? nil : params[:email].to_s[0, 80], accounts: sb_hotels) if params[:email].present? || @resource }
+     end
+ 
+     def destroy
+       who = current_user
+-      super.tap { MidyafLog.act('User', 'signout', user: who) if who }
++      super.tap { MidyafLog.act('User', 'signout', user: who, accounts: who.account_users.pluck(:account_id)) if who }
++    end
++
++    private
++
++    # where this person works; an unknown address: the hotel whose own sign-in address was used
++    def sb_hotels
++      who = @resource || User.from_email(params[:email].to_s)
++      who ? AccountUser.where(user_id: who.id).pluck(:account_id) : [MidyafLook.at(request.host)].compact
+     end
+   end
+ 
+--- a/app/config/initializers/midyaf_look.rb
++++ b/app/config/initializers/midyaf_look.rb
+@@ -55,14 +55,44 @@
+     ''
+   end
+ 
+-  # The company behind an address: the one that saved it as its own; on the common address, when exactly one company on this server has set this part.
++  # The company behind an address: the one that saved it as its own; on the common address, when it is the only company on this server.
+   def company(part, host = nil)
+     every = all
+     own = host.present? && every.find { |_, x| x.dig('brand', 'domain') == host.to_s.downcase }
+     return own if own
+ 
++    # on the common address nobody is known yet: a hotel shows there only when it is the only one in this copy
+     set = every.select { |_, x| x[part].present? && (part != 'brand' || x['brand'].except('domain', 'live').present?) }
+-    set.one? ? set.first : nil
++    set.one? && alone ? set.first : nil
++  end
++
++  # the number of the only hotel in this copy, or nil when there are several
++  def alone
++    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
++    return @alone[1] if @alone && now - @alone[0] < 5
++
++    ids = Account.order(:id).limit(2).pluck(:id)
++    (@alone = [now, (ids.first if ids.one?)])[1]
++  end
++
++  # the hotel that has this address as its own
++  def at(host)
++    all.find { |_, x| host.present? && x.dig('brand', 'domain') == host.to_s.downcase }&.first&.to_i
++  end
++
++  # The hotel whose name and logo a page shows: where the person is signed in, else the hotel of the address. nil = the product's own.
++  def shown(request, host = request.host.to_s.downcase)
++    MidyafAccount.signed_in(request) || company('brand', host)&.first&.to_i || alone
++  rescue StandardError
++    nil
++  end
++
++  def shown_brand(id)
++    id ? brand_of(id) : {}
++  end
++
++  def shown_names(id)
++    names_of(id)
+   end
+ 
+   # the sign-in page does not know the company yet
+@@ -92,7 +122,7 @@
+ 
+   # ---- what the company is called: { ar en legal_ar legal_en email site phone built }. Never empty names; the other fields may be ''.
+   def names(host = nil)
+-    names_of(company('brand', host)&.first || first_account)
++    names_of(company('brand', host)&.first || alone)
+   rescue StandardError
+     names_from({}, nil)
+   end
+@@ -110,7 +140,7 @@
+ 
+   def names_from(own, account_id)
+     first = home_host.end_with?(BUILT_IN['site']) && (account_id.nil? || account_id.to_s == first_account.to_s)
+-    base = first && %w[ar en].all? { |k| own[k].blank? || own[k] == BUILT_IN[k] } ? BUILT_IN : {}
++    base = (account_id.nil? || first) && %w[ar en].all? { |k| own[k].blank? || own[k] == BUILT_IN[k] } ? BUILT_IN : {}
+     spare = own['ar'] || own['en'] || (Account.where(id: account_id).pick(:name) if base.empty? && account_id)
+     ar = own['ar'] || base['ar'] || spare || 'بوابة الفنادق'
+     en = own['en'] || base['en'] || spare || 'Hotels Portal'
+@@ -308,7 +338,7 @@
+     keys = path == '/manifest.json' ? [] : PATHS.find { |pattern, _| path.match?(pattern) }&.last
+     return unless keys
+ 
+-    brand, names = Rails.application.executor.wrap { [MidyafLook.brand(request.host), MidyafLook.names(request.host)] }
++    brand, names = Rails.application.executor.wrap { MidyafLook.shown(request).then { |id| [MidyafLook.shown_brand(id), MidyafLook.shown_names(id)] } }
+     return if names['built']
+     return manifest(brand, names) if keys.empty?
+ 
+--- a/app/config/initializers/midyaf_meet.rb
++++ b/app/config/initializers/midyaf_meet.rb
+@@ -181,7 +181,7 @@
+   # colleagues called in while the meeting runs, or later from the list
+   def invite(code, account, user, people)
+     ids = account.users.where(id: Array(people).first(30).map(&:to_i)).where.not(id: user.id).pluck(:id)
+-    find(code)
++    ours!(find(code)[2], account)
+     meeting = write { |all| all[code] && all[code] = all[code].merge('people' => (Array(all[code]['people']) | ids) - [all[code]['by']]) }
+     tell(account, user, code, meeting || {}, ids, 'new')
+   end
+@@ -244,21 +244,29 @@
+     base.merge(title: meeting['title'], at: meeting['at'], minutes: meeting['minutes'], ask: meeting['ask'], by: by && { ar: names[:ar].presence || by.name, en: names[:en].presence || by.name })
+   end
+ 
+-  def join(room, name, user = nil)
++  def ours!(meeting, account)
++    raise Failed, 'not_yours' unless meeting && meeting['account'] == account.id
++  end
++
++  # user and account: signed in. Somebody who works in another hotel comes in like every guest who has the link.
++  def join(room, name, user = nil, account = nil)
+     where, last, meeting = find(room)
++    name = name.presence || user&.name
++    user = nil unless meeting && meeting['account'] == account&.id
+     a = access or raise Failed, 'off'
+     raise Failed, 'full' if full?(a, where)
+ 
+     waits = user.nil? && meeting && meeting['ask'] ? true : false
+     { url: a[:url], ends: last, wait: waits, staff: user.present?, title: meeting && meeting['title'],
+       token: pass(a, { room: where, roomJoin: true }.merge(waits ? DOOR : FULL),
+-                  { sub: "#{user ? "s#{user.id}" : 'g'}-#{SecureRandom.hex(8)}", name: clean(name.presence || user&.name, 40), metadata: waits ? 'wait' : '',
++                  { sub: "#{user ? "s#{user.id}" : 'g'}-#{SecureRandom.hex(8)}", name: clean(name, 40), metadata: waits ? 'wait' : '',
+                     roomConfig: { maxParticipants: MOST, emptyTimeout: 120, departureTimeout: 30 } }) }
+   end
+ 
+   # ---- what staff can do inside
+-  def host(room, what, who, track)
++  def host(account, room, what, who, track)
+     where, _last, meeting = find(room)
++    ours!(meeting, account)
+     a = access or raise Failed, 'off'
+     admin = { roomAdmin: true, room: where }
+     case what
+--- a/app/config/initializers/midyaf_pages.rb
++++ b/app/config/initializers/midyaf_pages.rb
+@@ -29,12 +29,13 @@
+       FILES[path] || ANY.find { |start, _| path.start_with?(start) }&.last
+     end
+ 
+-    def values(host)
+-      names = MidyafLook.names(host)
+-      brand = MidyafLook.brand(host)
++    # id: the hotel to name; without it the hotel of the address
++    def values(host, id = nil)
++      names = id ? MidyafLook.shown_names(id) : MidyafLook.names(host)
++      brand = id ? MidyafLook.shown_brand(id) : MidyafLook.brand(host)
+       home = host != MidyafLook.home_host && MidyafLook.domain?(host) ? "https://#{host}" : ENV.fetch('FRONTEND_URL', '').chomp('/')
+       names.merge('host' => home.sub(%r{\Ahttps?://}, ''), 'home' => home, 'maildomain' => names['email'].split('@').last.to_s, 'icon' => brand['icon'].to_s, 'banner' => (brand['touch'] || brand['icon']).to_s,
+-                  'built' => names['built'] ? '1' : '')
++                  'built' => names['built'] ? '1' : '', 'account' => id.to_s)
+     end
+ 
+     def fill(text, values, type)
+@@ -46,8 +47,8 @@
+     end
+ 
+     # a text file as a person at this address reads it (Captain Hudhud reads the staff guide this way)
+-    def read(name, host)
+-      fill(ROOT.join(name).read, values(host), name.split('.').last)
++    def read(name, host, id = nil)
++      fill(ROOT.join(name).read, values(host, id), name.split('.').last)
+     end
+   end
+ 
+@@ -66,10 +67,11 @@
+   private
+ 
+   def answer(path, name, env)
+-    host = Rack::Request.new(env).host.to_s.downcase
+-    body = Rails.application.executor.wrap { self.class.read(name, host) }
++    request = Rack::Request.new(env)
++    host = request.host.to_s.downcase
++    body = Rails.application.executor.wrap { self.class.read(name, host, MidyafLook.shown(request, host)) }
+     tag = %("#{Digest::SHA256.hexdigest(body)[0, 24]}")
+-    head = { 'cache-control' => 'no-cache', 'etag' => tag, 'x-content-type-options' => 'nosniff', 'x-robots-tag' => 'noindex, nofollow, noarchive, nosnippet' }
++    head = { 'cache-control' => 'private, no-cache', 'etag' => tag, 'x-content-type-options' => 'nosniff', 'x-robots-tag' => 'noindex, nofollow, noarchive, nosnippet' }
+     head['referrer-policy'] = 'no-referrer' if path.start_with?('/call/', '/meet/')
+     head['permissions-policy'] = CAMERA if path.start_with?('/call/')
+     head['permissions-policy'] = "#{CAMERA}, speaker-selection=(self), screen-wake-lock=(self)" if path.start_with?('/meet/')
+--- a/app/config/initializers/midyaf_public_branding.rb
++++ b/app/config/initializers/midyaf_public_branding.rb
+@@ -22,11 +22,23 @@
+     return unless @global_config.is_a?(Hash)
+ 
+     # the name the company set for itself (Settings, «شكل النظام»), else the BRAND_NAME setting
+-    own = defined?(MidyafLook) ? MidyafLook.brand(request.host) : {}
++    id = sb_hotel
++    own = id ? MidyafLook.brand_of(id) : MidyafLook.brand(request.host)
+     brand = (own[I18n.locale.to_s == 'ar' ? 'ar' : 'en'] || own['en'] || own['ar'] || @global_config['BRAND_NAME']).to_s.strip
+     @global_config['LOGO_THUMBNAIL'] = own['icon'] if own['icon']
+     @global_config['INSTALLATION_NAME'] = brand unless brand.empty?
+   end
++
++  # the hotel this widget, survey or help page belongs to
++  def sb_hotel
++    case self
++    when WidgetsController then Channel::WebWidget.where(website_token: params[:website_token].to_s).pick(:account_id)
++    when Survey::ResponsesController then Conversation.where(uuid: params[:id].to_s).pick(:account_id)
++    else Portal.where(slug: params[:slug].to_s).pick(:account_id)
++    end
++  rescue ActiveRecord::StatementInvalid
++    nil # not a survey number
++  end
+ end
+ 
+ Rails.application.config.to_prepare do
+--- a/app/config/initializers/midyaf_push.rb
++++ b/app/config/initializers/midyaf_push.rb
+@@ -25,7 +25,7 @@
+       next [words[lang == 'ar' ? 0 : 1], [sender, content].compact_blank.join(': ')] if words
+       next [notification.push_message_title, ''] if content.blank?
+ 
+-      [sender.presence || MidyafLook.names['en'], content]
++      [sender.presence || MidyafLook.names_of(notification.account_id)['en'], content]
+     end
+   end
+ 
+--- a/app/config/initializers/midyaf_roles.rb
++++ b/app/config/initializers/midyaf_roles.rb
+@@ -1,7 +1,7 @@
+ # frozen_string_literal: true
+ 
+ # Midyaf: our own roles for employees (owner, 24 Dec 2026). A role adds rights to an employee, or takes one away; administrators keep all
+-# rights. Roles and who has them are kept with the other rules (midyaf_rules.rb) and changed on the same page.
++# rights. Roles and who has them are kept for each hotel with its other rules (midyaf_rules.rb) and changed on the same page.
+ #   reports        the report pages and guest ratings        quality   the page "Quality and follow-up" for the branches the person sees
+ #   all_chats      chats of every branch (colleague chats stay private)          contacts  import, export and delete guests
+ #   calls          the call centre page                      keep_messages  (takes away) may not delete messages
+@@ -13,7 +13,7 @@
+   def rights(account_user)
+     return [] unless account_user&.agent?
+ 
+-    rules = MidyafRules.quick
++    rules = MidyafRules.quick(account_user.account_id)
+     Array(rules['roles'].dig(rules['given'][account_user.user_id.to_s].to_s, 'can')) & RIGHTS
+   end
+ 
+@@ -51,7 +51,7 @@
+     def allowed_user_ids(conversation)
+       return super if MidyafColleagues.private_chat?(conversation)
+ 
+-      rules = MidyafRules.quick
++      rules = MidyafRules.quick(conversation.account_id)
+       seers = rules['given'].select { |_, role| Array(rules['roles'].dig(role.to_s, 'can')).include?('all_chats') }.keys.map(&:to_i)
+       (super + seers).uniq
+     end
+--- a/app/config/initializers/midyaf_rules.rb
++++ b/app/config/initializers/midyaf_rules.rb
+@@ -33,28 +33,27 @@
+   module_function
+ 
+   # ---- settings
+-  def data
+-    value = (InstallationConfig.find_by(name: CONFIG)&.value || {}).to_h.deep_stringify_keys
++  # Every hotel has its own; without a name the hotel at work (midyaf_account.rb)
++  def data(account = nil)
++    value = (MidyafAccount.row(CONFIG, account)&.value || {}).to_h.deep_stringify_keys
+     DEFAULTS.to_h { |k, v| [k, v.is_a?(Hash) && !%w[roles given].include?(k) ? v.merge(value[k] || {}) : (value[k] || v)] }
+   end
+ 
+   def save(part, value)
+-    InstallationConfig.transaction do
+-      row = InstallationConfig.lock.find_by(name: CONFIG) || InstallationConfig.new(name: CONFIG, locked: true)
+-      row.value = data.merge(part => value)
+-      row.save!
+-    end
++    row = MidyafAccount.row!(CONFIG)
++    row.with_lock { MidyafAccount.put(row, data.merge(part => value)) }
+     GlobalConfig.clear_cache
+     data
+   end
+ 
+   # the settings are read on every new chat and every closing: a few seconds of memory are enough
+-  def quick
++  def quick(account = nil)
++    id = MidyafAccount.id(account)
+     now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+-    return @quick if @quick && now - @quick_at < 5
++    kept = (@quick ||= {})[id]
++    return kept[1] if kept && now - kept[0] < 5
+ 
+-    @quick_at = now
+-    @quick = data
++    data(id).tap { |found| (@quick ||= {})[id] = [now, found] }
+   end
+ 
+   def guest_inboxes(account)
+@@ -84,7 +83,7 @@
+   end
+ 
+   def waiting(account, chats = nil)
+-    rules = quick['targets']
++    rules = quick(account)['targets']
+     boxes = guest_inboxes(account).index_by(&:id)
+     chats = (chats || account.conversations).where(inbox_id: boxes.keys, status: :open).where('conversations.last_activity_at > ?', RECENT.days.ago).to_a
+     return [] if chats.empty?
+@@ -147,7 +146,7 @@
+ 
+   # every minute: tell the person (or the branch) when a guest waits too long, and the chosen people when it is twice too long
+   def alert(account)
+-    rules = quick['targets']
++    rules = quick(account)['targets']
+     return 0 unless rules['on']
+ 
+     since = Time.zone.at(rules['since'].to_i)
+@@ -192,7 +191,7 @@
+ 
+   # how fast people answered in a period: every answer of a person with the wait before it, counted from the messages themselves
+   def speed(account, from, to)
+-    rules = quick['targets']
++    rules = quick(account)['targets']
+     boxes = guest_inboxes(account).index_by(&:id)
+     # two more days before the period, so that a wait that began earlier is not cut off
+     rows = Message.where(account_id: account.id, inbox_id: boxes.keys, private: false).where(message_type: %i[incoming outgoing]).where(created_at: (from - 2.days)..to)
+@@ -226,23 +225,23 @@
+ 
+   # ---- fair sharing: the online person with the fewest live chats, never above the maximum
+   def loads(account, ids)
+-    rule = quick['share']
++    rule = quick(account)['share']
+     count = Conversation.where(account_id: account.id, status: :open, assignee_id: ids, inbox_id: guest_inboxes(account).select(:id))
+                         .where('last_activity_at > ?', rule['days'].to_i.days.ago).group(:assignee_id).count
+     ids.index_with { |id| count[id].to_i }
+   end
+ 
+-  def limit(id)
+-    rule = quick['share']
++  def limit(account, id)
++    rule = quick(account)['share']
+     (rule['people'][id.to_s].presence || rule['max']).to_i
+   end
+ 
+   module Fair
+     def available_agent(allowed_agent_ids: [])
+-      return super unless MidyafRules.quick['share']['on'] && MidyafRules.guest_inboxes(inbox.account).exists?(id: inbox.id)
++      return super unless MidyafRules.quick(inbox.account)['share']['on'] && MidyafRules.guest_inboxes(inbox.account).exists?(id: inbox.id)
+ 
+       loads = MidyafRules.loads(inbox.account, allowed_agent_ids.map(&:to_i))
+-      free = loads.select { |id, n| n < MidyafRules.limit(id) }
++      free = loads.select { |id, n| n < MidyafRules.limit(inbox.account, id) }
+       least = free.values.min
+       super(allowed_agent_ids: free.select { |_, n| n == least }.keys.map(&:to_s)) # among equals, Chatwoot's own turn-taking
+     end
+@@ -250,7 +249,7 @@
+ 
+   # chats nobody could take when they came in: again every minute, oldest first
+   def hand_out(account)
+-    return 0 unless quick['share']['on']
++    return 0 unless quick(account)['share']['on']
+ 
+     chats = account.conversations.where(status: :open, assignee_id: nil, assignee_agent_bot_id: nil).where.not(team_id: nil)
+                    .where(inbox_id: guest_inboxes(account).where(enable_auto_assignment: true).select(:id)).where('last_activity_at > ?', 1.day.ago).order(:last_activity_at).limit(30)
+@@ -269,7 +268,7 @@
+   end
+ 
+   def asks?(user, chat)
+-    rule = quick['closing']
++    rule = quick(chat.account)['closing']
+     return false unless rule['on'] && rule['fields'].present? && user.is_a?(User) && !chat.resolved? && guest_inboxes(chat.account).exists?(id: chat.inbox_id)
+ 
+     !Redis::Alfred.get(pass(user, chat))
+@@ -277,7 +276,7 @@
+ 
+   def answer(user, chat, given)
+     given = given.to_h.stringify_keys
+-    values = quick['closing']['fields'].to_h do |f|
++    values = quick(chat.account)['closing']['fields'].to_h do |f|
+       said = given[f['key']].to_s.strip[0, 200]
+       raise Failed, 'missing' if f['must'] && said.blank?
+       raise Failed, 'option' if said.present? && f['options'].present? && f['options'].none? { |o| o[0] == said }
+@@ -311,7 +310,7 @@
+   # ---- campaigns: Chatwoot sends the messages and forgets them. Here every message of a campaign is kept with what became of it.
+   module Campaign
+     def process_contact(contact)
+-      Thread.current[:sb_campaign] = [campaign.id, contact.id]
++      Thread.current[:sb_campaign] = [campaign.id, contact.id, campaign.account_id]
+       super
+     ensure
+       Thread.current[:sb_campaign] = nil
+@@ -322,7 +321,7 @@
+     def send_template(phone_number, *rest)
+       id = super
+       now = Thread.current[:sb_campaign]
+-      MidyafLog.add('campaign', ref: id.presence, data: { campaign: now[0], contact: now[1], state: id.present? ? 'sent' : 'failed' }) if now
++      MidyafLog.add('campaign', account: now[2], ref: id.presence, data: { campaign: now[0], contact: now[1], state: id.present? ? 'sent' : 'failed' }) if now
+       id
+     end
+   end
+@@ -332,13 +331,13 @@
+ 
+     def process_statuses
+       status = @processed_params[:statuses].first
+-      MidyafRules.seen(status)
++      MidyafRules.seen(status, inbox.account_id)
+       super
+     end
+   end
+ 
+-  def seen(status)
+-    row = MidyafLog.find('campaign', status[:id]) or return
++  def seen(status, account)
++    row = MidyafLog.find('campaign', status[:id], account) or return
+     was = Status::ORDER.index(row['data']['state']) || -1
+     now = status[:status].to_s
+     return unless now == 'failed' || (Status::ORDER.index(now) || -1) > was
+@@ -349,7 +348,7 @@
+   end
+ 
+   def campaigns(account)
+-    sent = MidyafLog.rows('campaign', limit: 20_000).group_by { |r| r['data']['campaign'] }
++    sent = MidyafLog.rows('campaign', account: account.id, limit: 20_000).group_by { |r| r['data']['campaign'] }
+     account.campaigns.where(campaign_type: :one_off).order(id: :desc).limit(50).map do |c|
+       rows = sent[c.id] || []
+       people = rows.map { |r| r['data']['contact'] }
+@@ -363,10 +362,16 @@
+ 
+   # ---- the minute job
+   def tick
+-    account = Account.first or return
+     return unless Redis::Alfred.set('sb_rules_tick', 1, nx: true, ex: 50)
+ 
+-    { alerts: alert(account), given: hand_out(account) }
++    # every hotel in turn; trouble in one never keeps the next one waiting
++    Account.active.find_each.to_h do |account|
++      done = MidyafAccount.with(account) { { alerts: alert(account), given: hand_out(account) } }
++      [account.id, done]
++    rescue StandardError => e
++      Rails.logger.error("[rules] hotel #{account.id}: #{e.class}: #{e.message.to_s[0, 200]}")
++      [account.id, nil]
++    end
+   end
+ end
+ 
+--- a/app/config/initializers/midyaf_tickets.rb
++++ b/app/config/initializers/midyaf_tickets.rb
+@@ -30,7 +30,7 @@
+     return result unless conversation&.inbox&.name == MidyafTicketsNoAutoAssign::TICKETS_INBOX_NAME
+ 
+     number = conversation.custom_attributes.to_h['ticket_number'].presence || "##{conversation.display_id}"
+-    branch = MidyafBranches.tickets[conversation.team&.name]
++    branch = MidyafBranches.tickets(conversation.account_id)[conversation.team&.name]
+     message.subject = ["New Ticket (#{number})", branch].compact.join(' - ')
+     message.from = MidyafMails.from('en') if MidyafMails.address.present? # the same sender as every notice of the system (midyaf_mails.rb)
+     result
+--- a/app/public/brand-assets/midyaf/sb-bot.js
++++ b/app/public/brand-assets/midyaf/sb-bot.js
+@@ -167,7 +167,7 @@
+   // ---- talking to the bot
+   function call(method, body) {
+     var h = {}; try { h = JSON.parse(decodeURIComponent((document.cookie.match(/(?:^|; )cw_d_session_info=([^;]*)/) || [])[1] || '%7B%7D')); } catch (e) {}
+-    return fetch(URL_, { method: method, headers: { 'content-type': 'application/json', 'x-cw-access-token': h['access-token'] || '', 'x-cw-client': h.client || '', 'x-cw-uid': h.uid || '' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
++    return fetch(URL_, { method: method, headers: { 'content-type': 'application/json', 'x-cw-access-token': h['access-token'] || '', 'x-cw-client': h.client || '', 'x-cw-uid': h.uid || '', 'x-cw-account': String(M().acct()) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
+       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) { d.status = r.status; throw d; } return d; }); });
+   }
+   function got(d) { D = d.defaults; rev = d.rev; own = d.own; log = d.log || []; R = copy(d.rules); base = JSON.stringify(R); fresh = Date.now(); }
+--- a/app/public/brand-assets/midyaf/sb-tickets.js
++++ b/app/public/brand-assets/midyaf/sb-tickets.js
+@@ -76,7 +76,7 @@
+   function ask(start) { return window.axios.get('/api/v1/accounts/' + acct() + '/midyaf_desk', { params: { who: S.who, status: S.st, start: start || 0 } }).then(function (r) { var h = r.headers && Date.parse(r.headers.date); if (h && Math.abs(h - Date.now()) > 3000) skew = (h - Date.now()) / 1000; else skew = 0; return r.data; }); }
+   function load(quiet) { var n = ++seq; if (!quiet) { S.rows = null; S.bad = false; list(); } return ask(0).then(function (d) { if (n !== seq) return; S.bad = false; if (quiet && S.rows && S.rows.length > d.tickets.length && d.more) return; S.rows = d.tickets; S.more = d.more; S.n = d.counts; S.others = d.others; S.inbox = d.inbox; if (S.who === 'mine' && !S.own && !d.counts.all && d.others) { S.who = 'all'; return load(); } list(); }, function () { if (n === seq && !quiet) { S.bad = true; list(); } }); }
+   function sheet() {   // the form; an old one that was sent, or a draft from Captain Hudhud, starts it afresh
+-    var f = root.querySelector('iframe'), d = false; try { d = !!localStorage.getItem('sb-ticket-draft'); } catch (e) {} if (f && !stale && !d) return; stale = false; var h = root.querySelector('.nw > div:last-child'); h.textContent = ''; f = document.createElement('iframe'); f.title = L('تذكرة جديدة', 'New ticket'); f.src = '/tickets-portal/'; var w = el(window.SB_WAIT('')); w.style.cssText = 'position:absolute;inset:0'; f.onload = function () { f.classList.add('on'); w.remove(); }; h.append(w, f);
++    var f = root.querySelector('iframe'), d = false; try { d = !!localStorage.getItem('sb-ticket-draft'); } catch (e) {} if (f && !stale && !d) return; stale = false; var h = root.querySelector('.nw > div:last-child'); h.textContent = ''; f = document.createElement('iframe'); f.title = L('تذكرة جديدة', 'New ticket'); f.src = '/tickets-portal/?account=' + acct(); var w = el(window.SB_WAIT('')); w.style.cssText = 'position:absolute;inset:0'; f.onload = function () { f.classList.add('on'); w.remove(); }; h.append(w, f);
+   }
+   function shape() {
+     if (!root || root.hidden) return; var n = root.clientWidth < 900, bar = document.getElementById('sb-tabbar'); root.classList.toggle('n', n); if (bar && bar.offsetHeight) root.style.setProperty('--sb-tb', Math.max(0, root.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 8) + 'px');
+--- a/app/sb-site/blue-ticket/app/index.html
++++ b/app/sb-site/blue-ticket/app/index.html
+@@ -466,7 +466,7 @@
+   async function call(path, opts = {}) {
+     const a = store.get();
+     const res = await fetch(API + path, { ...opts, headers: { 'Content-Type': 'application/json',
+-      'X-Cw-Access-Token': a?.token || '', 'X-Cw-Client': a?.client || '', 'X-Cw-Uid': a?.uid || '' } });
++      'X-Cw-Access-Token': a?.token || '', 'X-Cw-Client': a?.client || '', 'X-Cw-Uid': a?.uid || '', 'X-Cw-Account': me?.account || new URLSearchParams(location.search).get('account') || '' } });
+     const body = await res.json().catch(() => ({}));
+     if (res.status === 401) { store.set(null); show('vLogin'); throw new Error(body.error || 'سجّل الدخول من جديد'); }
+     if (!res.ok) throw new Error(body.error || 'صار خطأ، حاول مرة ثانية');
+@@ -550,7 +550,7 @@
+       fd.append('message_type', 'outgoing');
+       fd.append('attachments[]', video, video.name);
+       const xhr = new XMLHttpRequest();
+-      xhr.open('POST', `/api/v1/accounts/1/conversations/${conversationId}/messages`);
++      xhr.open('POST', `/api/v1/accounts/${me.account}/conversations/${conversationId}/messages`);
+       Object.entries(authHeaders()).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+       xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); progress(p, `رفع الفيديو ${p}%`); } };
+       xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('HTTP ' + xhr.status)));
+--- a/app/sb-site/blue-ticket/portal/index.html
++++ b/app/sb-site/blue-ticket/portal/index.html
+@@ -424,7 +424,7 @@
+   async function call(path, opts = {}) {
+     const a = store.get();
+     const res = await fetch(API + path, { ...opts, headers: { 'Content-Type': 'application/json',
+-      'X-Cw-Access-Token': a?.token || '', 'X-Cw-Client': a?.client || '', 'X-Cw-Uid': a?.uid || '' } });
++      'X-Cw-Access-Token': a?.token || '', 'X-Cw-Client': a?.client || '', 'X-Cw-Uid': a?.uid || '', 'X-Cw-Account': me?.account || new URLSearchParams(location.search).get('account') || '' } });
+     const body = await res.json().catch(() => ({}));
+     if (res.status === 401) { store.set(null); show('vLogin'); throw new Error(body.error || 'سجّل الدخول من جديد'); }
+     if (!res.ok) throw new Error(body.error || 'صار خطأ، حاول مرة ثانية');
+@@ -509,7 +509,7 @@
+       fd.append('message_type', 'outgoing');
+       fd.append('attachments[]', video, video.name);
+       const xhr = new XMLHttpRequest();
+-      xhr.open('POST', `/api/v1/accounts/1/conversations/${conversationId}/messages`);
++      xhr.open('POST', `/api/v1/accounts/${me.account}/conversations/${conversationId}/messages`);
+       Object.entries(authHeaders()).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+       xhr.upload.onprogress = (e) => { if (e.lengthComputable) { const p = Math.round(e.loaded / e.total * 100); progress(p, `رفع الفيديو ${p}%`); } };
+       xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error('HTTP ' + xhr.status)));
+--- a/app/sb-site/help/guide.js
++++ b/app/sb-site/help/guide.js
+@@ -66,7 +66,7 @@
+     var c = cat(a.cat), i = D.indexOf(a), p = D[i - 1], n = D[i + 1], toc = a.toc.length > 1, mins = Math.max(1, Math.round(a.x.split(' ').length / 160));
+     document.title = a.t + L(' | دليل {{ar}}', ' | {{en}} guide');
+     $('app').innerHTML = '<div class="in' + (toc ? ' toc' : '') + '">' + side(a, c) + '<main class="p" id="main" tabindex="-1">' + crumbs(c, 1) + '<h1>' + esc(a.t) + '</h1><p class="s">' + esc(a.s) + '</p>' +
+-      '<div class="t">' + (a.go ? '<a class="b" href="/app/accounts/1/' + a.go + '">' + L('افتح هذه الصفحة في النظام', 'Open this page in the system') + I(P.open, 'fl') + '</a>' : '') + '<span>' + L('قراءة ' + (mins === 1 ? 'دقيقة' : mins === 2 ? 'دقيقتين' : mins + ' دقائق'), mins + ' min read') + (a.adm ? L(' · للمديرين', ' · For administrators') : '') + '</span></div>' +
++      '<div class="t">' + (a.go && '{{account}}' ? '<a class="b" href="/app/accounts/{{account}}/' + a.go + '">' + L('افتح هذه الصفحة في النظام', 'Open this page in the system') + I(P.open, 'fl') + '</a>' : '') + '<span>' + L('قراءة ' + (mins === 1 ? 'دقيقة' : mins === 2 ? 'دقيقتين' : mins + ' دقائق'), mins + ' min read') + (a.adm ? L(' · للمديرين', ' · For administrators') : '') + '</span></div>' +
+       '<div class="art">' + a.h + '</div><div class="nx">' + (p ? '<a href="#' + p.id + '"><small>' + L('السابق', 'Previous') + '</small><b>' + esc(p.t) + '</b></a>' : '') + (n ? '<a href="#' + n.id + '"><small>' + L('التالي', 'Next') + '</small><b>' + esc(n.t) + '</b></a>' : '') + '</div>' +
+       '<p class="end">' + L('ما زلت بحاجة إلى مساعدة؟ ', 'Still need help? ') + '<a href="/tickets-portal/">' + L('أرسل تذكرة', 'Send a ticket') + '</a></p></main>' +
+       (toc ? '<aside><b>' + L('في هذه الصفحة', 'On this page') + '</b>' + a.toc.map(function (t) { return '<a href="#' + a.id + '/' + t[0] + '" data-s="' + t[0] + '">' + esc(t[1]) + '</a>'; }).join('') + '</aside>' : '') + '</div>';
+--- a/app/sb-site/help/index.html
++++ b/app/sb-site/help/index.html
+@@ -25,6 +25,6 @@
+ <div id="app"><main id="main" tabindex="-1"></main></div>
+ <dialog id="find"></dialog>
+ <dialog id="zoom"></dialog>
+-<script src="guide.js?v=9e7f759e"></script>
++<script src="guide.js?v=9e7f759f"></script>
+ </body>
+ </html>
+--- a/bot/src/calls.ts
++++ b/bot/src/calls.ts
+@@ -7,7 +7,7 @@
+ // A room is not kept anywhere: its id carries its end time and our signature, so a restart does not break a link already sent.
+ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+ import type { IncomingMessage, ServerResponse } from 'node:http';
+-import { verifyChatwootUser } from './tickets-service.ts';
++import type { StaffUser } from './tickets-service.ts';
+ 
+ export const CALLS_PREFIX = '/midyaf-bot/call/';
+ const ROOM_HOURS = 24;
+@@ -46,17 +46,12 @@
+   ];
+ }
+ 
+-export function createCallsHandler(secret: string, relayHost: string, chatwootUrl: string, accountId: number,
+-  verify: typeof verifyChatwootUser = verifyChatwootUser) {
++export function createCallsHandler(secret: string, relayHost: string, verify: (req: IncomingMessage) => Promise<StaffUser | null>) {
+   const rooms = new Map<string, Map<string, Person>>();
+   const json = (res: ServerResponse, status: number, body: unknown) => {
+     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(body));
+   };
+   const say = (person: Person, message: unknown) => person.res?.write(`data: ${JSON.stringify(message)}\n\n`);
+-  const header = (req: IncomingMessage, name: string) => {
+-    const v = req.headers[name];
+-    return Array.isArray(v) ? v[0] : v;
+-  };
+   const leave = (room: string, person: Person) => {
+     const people = rooms.get(room);
+     if (people?.get(person.id) !== person) return;
+@@ -75,8 +70,7 @@
+ 
+     if (req.method === 'POST' && route === 'new') {
+       req.resume();
+-      const user = await verify(chatwootUrl, accountId, { token: header(req, 'x-cw-access-token'),
+-        client: header(req, 'x-cw-client'), uid: header(req, 'x-cw-uid') });
++      const user = await verify(req);
+       return user ? json(res, 200, { room: newRoom(secret), name: user.name }) : json(res, 401, { error: 'sign_in' });
+     }
+ 
+--- a/bot/src/server.ts
++++ b/bot/src/server.ts
+@@ -1,6 +1,6 @@
+ // HTTP endpoint for Chatwoot's Agent Bot webhook. Checks Chatwoot's signature, answers at once, works in the background.
+ import { createHmac, timingSafeEqual } from 'node:crypto';
+-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
++import type { IncomingMessage, ServerResponse } from 'node:http';
+ import { TICKETS_PREFIX } from './tickets-http.ts';
+ import { CALLS_PREFIX } from './calls.ts';
+ import { BRANCHES_PATH, RULES_PATH } from './rules-http.ts';
+@@ -37,14 +37,15 @@
+   return expected.length === given.length && timingSafeEqual(expected, given);
+ }
+ 
+-export function createBotServer(bot: MenuBot, secret: string, log: (m: string) => void = console.log,
++/** What one hotel's bot answers; which hotel a request is for is decided in hotels.ts. */
++export function createBotListener(bot: MenuBot, secret: string, log: (m: string) => void = console.log,
+   formAlertKey = '', tickets?: (req: IncomingMessage, res: ServerResponse) => Promise<void>, siteChat?: SiteChat,
+   calls?: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+   rules?: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+-  branches?: (req: IncomingMessage, res: ServerResponse) => void): Server {
++  branches?: (req: IncomingMessage, res: ServerResponse) => void): (req: IncomingMessage, res: ServerResponse) => void {
+   const seenDeliveries: string[] = [];
+ 
+-  return createServer((req, res) => {
++  return (req, res) => {
+     if (req.method === 'GET' && (req.url === '/health' || req.url === '/midyaf-bot/health')) {
+       res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok');
+       return;
+@@ -147,5 +148,5 @@
+       }
+       void bot.handleEvent(payload);
+     });
+-  });
++  };
+ }
+--- a/bot/src/tickets-http.ts
++++ b/bot/src/tickets-http.ts
+@@ -58,6 +58,7 @@
+         const branches = await service.branchesFor(user);
+         const lists = service.lists();
+         return send(res, 200, {
++          account: accountId,
+           name: user.name,
+           phone: store.phoneOf(user.id) ?? '',
+           hours: service.hoursNow(),

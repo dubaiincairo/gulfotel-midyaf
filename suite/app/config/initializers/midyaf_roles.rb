@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 # Midyaf: our own roles for employees (owner, 24 Dec 2026). A role adds rights to an employee, or takes one away; administrators keep all
-# rights. Roles and who has them are kept with the other rules (midyaf_rules.rb) and changed on the same page.
+# rights. Roles and who has them are kept for each hotel with its other rules (midyaf_rules.rb) and changed on the same page.
 #   reports        the report pages and guest ratings        quality   the page "Quality and follow-up" for the branches the person sees
 #   all_chats      chats of every branch (colleague chats stay private)          contacts  import, export and delete guests
 #   calls          the call centre page                      keep_messages  (takes away) may not delete messages
@@ -13,7 +13,7 @@ module MidyafRoles
   def rights(account_user)
     return [] unless account_user&.agent?
 
-    rules = MidyafRules.quick
+    rules = MidyafRules.quick(account_user.account_id)
     Array(rules['roles'].dig(rules['given'][account_user.user_id.to_s].to_s, 'can')) & RIGHTS
   end
 
@@ -51,7 +51,7 @@ module MidyafRoles
     def allowed_user_ids(conversation)
       return super if MidyafColleagues.private_chat?(conversation)
 
-      rules = MidyafRules.quick
+      rules = MidyafRules.quick(conversation.account_id)
       seers = rules['given'].select { |_, role| Array(rules['roles'].dig(role.to_s, 'can')).include?('all_chats') }.keys.map(&:to_i)
       (super + seers).uniq
     end

@@ -58,6 +58,7 @@ export function createTicketsHandler(service: TicketService, store: TicketStore,
         const branches = await service.branchesFor(user);
         const lists = service.lists();
         return send(res, 200, {
+          account: accountId,
           name: user.name,
           phone: store.phoneOf(user.id) ?? '',
           hours: service.hoursNow(),

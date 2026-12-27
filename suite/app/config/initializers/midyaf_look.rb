@@ -55,14 +55,44 @@ module MidyafLook
     ''
   end
 
-  # The company behind an address: the one that saved it as its own; on the common address, when exactly one company on this server has set this part.
+  # The company behind an address: the one that saved it as its own; on the common address, when it is the only company on this server.
   def company(part, host = nil)
     every = all
     own = host.present? && every.find { |_, x| x.dig('brand', 'domain') == host.to_s.downcase }
     return own if own
 
+    # on the common address nobody is known yet: a hotel shows there only when it is the only one in this copy
     set = every.select { |_, x| x[part].present? && (part != 'brand' || x['brand'].except('domain', 'live').present?) }
-    set.one? ? set.first : nil
+    set.one? && alone ? set.first : nil
+  end
+
+  # the number of the only hotel in this copy, or nil when there are several
+  def alone
+    now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    return @alone[1] if @alone && now - @alone[0] < 5
+
+    ids = Account.order(:id).limit(2).pluck(:id)
+    (@alone = [now, (ids.first if ids.one?)])[1]
+  end
+
+  # the hotel that has this address as its own
+  def at(host)
+    all.find { |_, x| host.present? && x.dig('brand', 'domain') == host.to_s.downcase }&.first&.to_i
+  end
+
+  # The hotel whose name and logo a page shows: where the person is signed in, else the hotel of the address. nil = the product's own.
+  def shown(request, host = request.host.to_s.downcase)
+    MidyafAccount.signed_in(request) || company('brand', host)&.first&.to_i || alone
+  rescue StandardError
+    nil
+  end
+
+  def shown_brand(id)
+    id ? brand_of(id) : {}
+  end
+
+  def shown_names(id)
+    names_of(id)
   end
 
   # the sign-in page does not know the company yet
@@ -92,7 +122,7 @@ module MidyafLook
 
   # ---- what the company is called: { ar en legal_ar legal_en email site phone built }. Never empty names; the other fields may be ''.
   def names(host = nil)
-    names_of(company('brand', host)&.first || first_account)
+    names_of(company('brand', host)&.first || alone)
   rescue StandardError
     names_from({}, nil)
   end
@@ -110,7 +140,7 @@ module MidyafLook
 
   def names_from(own, account_id)
     first = home_host.end_with?(BUILT_IN['site']) && (account_id.nil? || account_id.to_s == first_account.to_s)
-    base = first && %w[ar en].all? { |k| own[k].blank? || own[k] == BUILT_IN[k] } ? BUILT_IN : {}
+    base = (account_id.nil? || first) && %w[ar en].all? { |k| own[k].blank? || own[k] == BUILT_IN[k] } ? BUILT_IN : {}
     spare = own['ar'] || own['en'] || (Account.where(id: account_id).pick(:name) if base.empty? && account_id)
     ar = own['ar'] || base['ar'] || spare || 'بوابة الفنادق'
     en = own['en'] || base['en'] || spare || 'Hotels Portal'
@@ -308,7 +338,7 @@ class MidyafBrandFiles
     keys = path == '/manifest.json' ? [] : PATHS.find { |pattern, _| path.match?(pattern) }&.last
     return unless keys
 
-    brand, names = Rails.application.executor.wrap { [MidyafLook.brand(request.host), MidyafLook.names(request.host)] }
+    brand, names = Rails.application.executor.wrap { MidyafLook.shown(request).then { |id| [MidyafLook.shown_brand(id), MidyafLook.shown_names(id)] } }
     return if names['built']
     return manifest(brand, names) if keys.empty?
 

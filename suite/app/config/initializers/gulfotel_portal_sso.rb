@@ -15,6 +15,8 @@
 # else created), the person's user (found by custom_attributes.gulfotel_user_id, then by email, else
 # created with a random password nobody knows), the account membership with the portal role
 # (owner/admin -> administrator, member -> agent), then Chatwoot's own one-time login link.
+# When a person is taken out of the company, the portal calls POST /gulfotel/sso/leave with t=<ticket>, the same kind of ticket with
+# act "leave" (sub, em, co): membership in that company's account and every session end. 200 {"ok":true}, also for somebody unknown here.
 # Anything wrong -> back to the portal with ?notice=sso-failed. Nothing about the ticket is logged.
 # Written against Chatwoot v4.19.0.
 module GulfotelPortalSso
@@ -26,6 +28,7 @@ module GulfotelPortalSso
   COMPANY = ENV['GULFOTEL_COMPANY_ID'].to_s.strip.presence
   MAX_AGE = 120
   LEEWAY = 5
+  LEFT = 'gulfotel_left'
 
   module_function
 
@@ -51,7 +54,7 @@ module GulfotelPortalSso
     @keys = {}
   end
 
-  def verify(token)
+  def verify(token, act = 'enter')
     return nil if token.blank? || token.length > 4096
 
     _, header = JWT.decode(token, nil, false)
@@ -60,7 +63,7 @@ module GulfotelPortalSso
 
     payload, = JWT.decode(token, key, true, algorithm: 'HS256', iss: ISSUER, verify_iss: true,
                                             aud: audience, verify_aud: true, verify_iat: true, leeway: LEEWAY)
-    return nil unless payload['act'] == 'enter'
+    return nil unless payload['act'] == act
     return nil if %w[sub co jti em].any? { |k| payload[k].blank? }
     return nil unless payload['exp'].is_a?(Integer) && payload['iat'].is_a?(Integer)
     return nil if payload['exp'] - payload['iat'] > MAX_AGE
@@ -76,18 +79,20 @@ module GulfotelPortalSso
     Redis::Alfred.set("gulfotel_sso_jti:#{Digest::SHA256.hexdigest(jti.to_s)}", 1, nx: true, ex: MAX_AGE + 60)
   end
 
-  # At most 30 tries a minute from one address.
-  def throttled?(ip)
-    key = "gulfotel_sso_ip:#{ip}:#{Time.now.to_i / 60}"
+  # At most 30 tries a minute from one address (the portal itself, for people who leave: 300).
+  def throttled?(ip, act = 'ip', most = 30)
+    key = "gulfotel_sso_#{act}:#{ip}:#{Time.now.to_i / 60}"
     Redis::Alfred.with do |conn|
       n = conn.incr(key)
       conn.expire(key, 120) if n == 1
-      n > 30
+      n > most
     end
   end
 
   def account_for(claims)
     co = claims['co'].to_s
+    # two people of a new company at the same moment: the second one waits and finds the account of the first
+    ActiveRecord::Base.connection.execute(ActiveRecord::Base.sanitize_sql(['SELECT pg_advisory_xact_lock(hashtext(?))', "gulfotel-company-#{co}"]))
     if COMPANY
       return nil unless co == COMPANY
 
@@ -102,7 +107,58 @@ module GulfotelPortalSso
     return nil if linked.present? && linked != co # this account belongs to another company
 
     account.update!(custom_attributes: attrs.merge('gulfotel_company_id' => co)) if linked.blank?
+    MidyafBase.prepare(account) unless MidyafBase.ready?(account) # a new hotel starts complete: tags, inner inboxes, its own bots
     account
+  end
+
+  # ---- a person leaves the company (removed in the portal). Their old messages keep their name.
+  def leave(claims)
+    co = claims['co'].to_s
+    return if COMPANY && co != COMPANY
+
+    account = Account.where("custom_attributes ->> 'gulfotel_company_id' = ?", co).order(:id).first or return
+    # The portal's number of this person decides. The e-mail only counts for somebody the portal never sent here.
+    user = User.where("custom_attributes ->> 'gulfotel_user_id' = ?", claims['sub'].to_s).order(:id).first
+    user ||= User.from_email(claims['em'].to_s.downcase.strip)&.then { |u| u if u.custom_attributes.to_h['gulfotel_user_id'].blank? }
+    return if user.nil? || user.type == 'SuperAdmin'
+
+    ActiveRecord::Base.transaction do
+      gone = AccountUser.find_by(account_id: account.id, user_id: user.id)
+      MidyafAccount.with(account) { gone.destroy! } if gone
+      # Without a hotel left, the password opens nothing: see Gone below. A new ticket from the portal, or a hotel that adds them again, lifts it.
+      user.custom_attributes = user.custom_attributes.to_h.merge(LEFT => Time.current.to_i)
+      end_sessions(user)
+    end
+    ActionCable.server.broadcast("midyaf_out_#{user.id}", {}) # pages that are open right now
+  end
+
+  # Everything this person is signed in with ends: browsers, phones, keys, the live connection, a sign-in link that is still on its way.
+  # Somebody who also works in another hotel signs in there again. The old password keeps working only where they are still a member.
+  def end_sessions(user)
+    user.tokens = {}
+    user.pubsub_token = SecureRandom.base58(24)
+    user.save!(validate: false)
+    user.user_sessions.destroy_all
+    user.notification_subscriptions.destroy_all
+    user.access_token&.regenerate_token
+    Redis::Alfred.scan_each(match: format(Redis::Alfred::USER_SSO_AUTH_TOKEN, user_id: user.id, token: '*')) { |link| Redis::Alfred.delete(link) }
+  end
+
+  # somebody the portal took out, who works in no hotel here any more
+  module Gone
+    def active_for_authentication?
+      super && !(custom_attributes.to_h[LEFT] && account_users.none?)
+    end
+  end
+
+  # the live connection of an open page listens for its own end
+  module Live
+    private
+
+    def ensure_stream
+      super
+      stream_from("midyaf_out_#{@current_user.id}", ->(_) { connection.close(reason: 'signed_out', reconnect: false) }) if @current_user.is_a?(User)
+    end
   end
 
   def user_for(claims)
@@ -134,11 +190,18 @@ module GulfotelPortalSso
     account_user.role = role
     account_user.active_at = Time.current # open this hotel's account, not the last one used
     account_user.save!
+    user.update!(custom_attributes: user.custom_attributes.except(LEFT)) if user.custom_attributes.to_h.key?(LEFT)
   end
 end
 
 # The controller is app/controllers/gulfotel_portal_sso_controller.rb: defining it
 # here, during boot, made `rake assets:precompile` fail (ActionController::Base loads every helper early).
+Rails.application.config.to_prepare do
+  User.prepend(GulfotelPortalSso::Gone) unless User < GulfotelPortalSso::Gone
+  RoomChannel.prepend(GulfotelPortalSso::Live) unless RoomChannel < GulfotelPortalSso::Live
+end
+
 Rails.application.routes.prepend do
   get '/gulfotel/sso/enter', to: 'gulfotel_portal_sso#enter'
+  post '/gulfotel/sso/leave', to: 'gulfotel_portal_sso#leave'
 end

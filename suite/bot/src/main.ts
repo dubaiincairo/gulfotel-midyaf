@@ -1,40 +1,24 @@
-import { MenuBot } from './bot.ts';
-import { ChatwootClient } from './chatwoot.ts';
+// The menu bot of all hotels, see hotels.ts. The hotel this copy was installed with has its settings in the environment (setup/base.rb).
+import { createServer } from 'node:http';
 import { createCallsHandler } from './calls.ts';
 import { loadConfig } from './config.ts';
-import { createBotServer } from './server.ts';
-import { SiteChat } from './site-chat.ts';
-import { defaultRules, RulesStore, withFirstRules } from './rules.ts';
-import { createBranchesHandler, createRulesHandler } from './rules-http.ts';
-import { StateStore } from './store.ts';
-import { createTicketsHandler } from './tickets-http.ts';
-import { TicketService } from './tickets-service.ts';
-import { TicketStore } from './tickets.ts';
+import { askHotels, Hotels, openHotel } from './hotels.ts';
 
-const config = loadConfig();
-const chatwoot = new ChatwootClient(config.chatwootUrl, config.accountId, config.botToken);
-const bot = new MenuBot(config, chatwoot, new StateStore(config.stateFile));
+const { chatwootUrl, port } = loadConfig();
+const key = process.env.CALL_SECRET?.trim() ?? '';
+const own = openHotel(process.env);
+const hotels = new Hotels(own, chatwootUrl, () => askHotels(chatwootUrl, key), process.env.DATA_DIR ?? '/data');
 
-// What the administrators changed on the page «قواعد الرد الآلي»; nothing saved = the built-in rules.
-const rules = new RulesStore(process.env.RULES_FILE ?? '/data/rules.json', withFirstRules(defaultRules(config, { personId: Number(process.env.SITE_CHAT_ASSIGNEE_ID ?? 0) }), process.env.FIRST_RULES_FILE));
-bot.rules = rules;
+const calls = createCallsHandler(key, process.env.CALL_RELAY_HOST?.trim() ?? '', (req) => hotels.person(req));
+createServer(hotels.listener(calls)).listen(port, () => console.log(`menu bot listening on ${port}; hotel ${own.id} (${own.about})`));
 
-const ticketStore = new TicketStore(config.tickets.file);
-const tickets = new TicketService({ ...config.tickets, chatwootUrl: config.chatwootUrl, accountId: config.accountId,
-  teamIds: config.teamIds, rules: () => rules.now.tickets }, ticketStore);
-// Staff answering a ticket alert on 8000 must not get the guest menu.
-bot.isStaffPhone = (phone) => ticketStore.isStaffPhone(phone);
-
-// Website chat with Hind → inbox "دردشة الموقع (نورة)" (Phase 16). Off until SITE_CHAT_INBOX_ID + SITE_CHAT_BOT_TOKEN are set.
-const siteChat = new SiteChat({ inboxId: Number(process.env.SITE_CHAT_INBOX_ID ?? 0), botToken: process.env.SITE_CHAT_BOT_TOKEN?.trim() ?? '',
-  adminToken: config.tickets.adminToken, get teamId() { return rules.now.siteChat.teamId; }, get assigneeId() { return rules.now.siteChat.personId; }, chatwootUrl: config.chatwootUrl, accountId: config.accountId,
-  file: process.env.SITE_CHAT_FILE ?? '/data/site-chat.json' });
-
-createBotServer(bot, config.webhookSecret, console.log, config.formAlert.key,
-  createTicketsHandler(tickets, ticketStore, config.chatwootUrl, config.accountId), siteChat,
-  createCallsHandler(process.env.CALL_SECRET?.trim() ?? '', process.env.CALL_RELAY_HOST?.trim() ?? '', config.chatwootUrl, config.accountId),
-  createRulesHandler(rules, config.chatwootUrl, config.accountId), createBranchesHandler(rules)).listen(config.port, () => {
-  console.log(`menu bot listening on ${config.port} (rules: ${rules.own ? `own, version ${rules.rev}` : 'built-in'}, tickets: ${tickets.enabled ? 'on' : 'off'}, site chat: ${siteChat.enabled ? 'on' : 'off'})`);
-});
-setInterval(() => void bot.tick().catch((error: unknown) => console.log(`tick: ${String(error)}`)), 30_000);
-setInterval(() => void tickets.tick().catch((error: unknown) => console.log(`tickets tick: ${String(error)}`)), 60_000);
+// Trouble in one hotel never stops the next one.
+const each = (what: 'tick' | 'ticketsTick') => {
+  for (const hotel of hotels.all()) void hotel[what]().catch((error: unknown) => console.log(`hotel ${hotel.id} ${what}: ${String(error)}`));
+};
+if (key) {
+  const look = async () => { const ok = await hotels.refresh(); setTimeout(() => void look(), ok ? 60_000 : 10_000); };
+  void look();
+}
+setInterval(() => each('tick'), 30_000);
+setInterval(() => each('ticketsTick'), 60_000);

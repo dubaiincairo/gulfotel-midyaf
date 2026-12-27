@@ -89,10 +89,11 @@ module MidyafCodes
   end
 
   def proposals(account_id)
-    return {} unless account_id.to_s == TICKETS_ACCOUNT && File.file?(TICKETS) && File.size(TICKETS) < 20.megabytes
+    file = account_id.to_s == TICKETS_ACCOUNT ? TICKETS : File.join(File.dirname(TICKETS), "a#{account_id.to_i}", File.basename(TICKETS)) # as the bot keeps them
+    return {} unless File.file?(file) && File.size(file) < 20.megabytes
 
     has = settings(account_id)['numbers'].to_h
-    list = JSON.parse(File.read(TICKETS))['staff'].to_h.transform_values { |x| clean(x['phone']) }.compact.reject { |id, to| has.key?(id) || has.value?(to) }
+    list = JSON.parse(File.read(file))['staff'].to_h.transform_values { |x| clean(x['phone']) }.compact.reject { |id, to| has.key?(id) || has.value?(to) }
     list = list.reject { |_, to| list.values.count(to) > 1 }
     list.slice(*AccountUser.where(account_id: account_id, user_id: list.keys).pluck(:user_id).map(&:to_s))
   rescue StandardError => e

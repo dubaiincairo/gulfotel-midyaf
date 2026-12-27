@@ -167,7 +167,7 @@
   // ---- talking to the bot
   function call(method, body) {
     var h = {}; try { h = JSON.parse(decodeURIComponent((document.cookie.match(/(?:^|; )cw_d_session_info=([^;]*)/) || [])[1] || '%7B%7D')); } catch (e) {}
-    return fetch(URL_, { method: method, headers: { 'content-type': 'application/json', 'x-cw-access-token': h['access-token'] || '', 'x-cw-client': h.client || '', 'x-cw-uid': h.uid || '' }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
+    return fetch(URL_, { method: method, headers: { 'content-type': 'application/json', 'x-cw-access-token': h['access-token'] || '', 'x-cw-client': h.client || '', 'x-cw-uid': h.uid || '', 'x-cw-account': String(M().acct()) }, body: body ? JSON.stringify(body) : undefined, cache: 'no-store' })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) { d.status = r.status; throw d; } return d; }); });
   }
   function got(d) { D = d.defaults; rev = d.rev; own = d.own; log = d.log || []; R = copy(d.rules); base = JSON.stringify(R); fresh = Date.now(); }

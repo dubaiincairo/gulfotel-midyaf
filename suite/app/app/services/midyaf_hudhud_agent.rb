@@ -210,7 +210,7 @@ class MidyafHudhudAgent
     pages = Rails.cache.fetch("hudhud_agent/guide/2/#{@lang}/#{MidyafLook.names_of(@account.id)['ar']}", expires_in: 1.hour) do
       raise MidyafAssistant::Failed, 'guide' unless MidyafPages::ROOT.join(format(GUIDE, @lang)).file?
 
-      JSON.parse(MidyafPages.read(format(GUIDE, @lang), URI(MidyafLook.address(@account.id)).host.to_s)).map do |a|
+      JSON.parse(MidyafPages.read(format(GUIDE, @lang), URI(MidyafLook.address(@account.id)).host.to_s, @account.id)).map do |a|
         { 'id' => a['id'], 'text' => "Article #{a['id']}: #{a['t']}\n#{Nokogiri::HTML.fragment(a['h'].to_s.gsub(%r{</(p|li|h\d|tr|td|th)>}, "\\0\n")).text.lines.map(&:squish).reject(&:empty?).join("\n")}" }
       end
     end

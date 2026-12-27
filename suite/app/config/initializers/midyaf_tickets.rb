@@ -30,7 +30,7 @@ module MidyafTicketsEmailSubject
     return result unless conversation&.inbox&.name == MidyafTicketsNoAutoAssign::TICKETS_INBOX_NAME
 
     number = conversation.custom_attributes.to_h['ticket_number'].presence || "##{conversation.display_id}"
-    branch = MidyafBranches.tickets[conversation.team&.name]
+    branch = MidyafBranches.tickets(conversation.account_id)[conversation.team&.name]
     message.subject = ["New Ticket (#{number})", branch].compact.join(' - ')
     message.from = MidyafMails.from('en') if MidyafMails.address.present? # the same sender as every notice of the system (midyaf_mails.rb)
     result
