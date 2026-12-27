@@ -3,3 +3,4 @@ tools
 bot
 __pycache__
 *.py
+test
