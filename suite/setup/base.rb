@@ -8,7 +8,8 @@ hotel = ENV.fetch('HOTEL')
 out = ENV.fetch('OUT', '/out')
 Redis::Alfred.delete(Redis::Alfred::CHATWOOT_INSTALLATION_ONBOARDING) # the open page "create the first administrator"
 
-{ 'INSTALLATION_NAME' => 'Midyaf', 'BRAND_NAME' => 'Midyaf', 'BRAND_URL' => 'https://gulfotel.online', 'WIDGET_BRAND_URL' => 'https://gulfotel.online',
+# INSTALLATION_NAME stays as Chatwoot sets it: the free edition puts it back every night, the pages translate from it and never show it.
+{ 'INSTALLATION_NAME' => 'Chatwoot', 'BRAND_NAME' => 'Midyaf', 'BRAND_URL' => 'https://gulfotel.online', 'WIDGET_BRAND_URL' => 'https://gulfotel.online',
   'PRIVACY_URL' => "#{ENV.fetch('FRONTEND_URL')}/privacy", 'TERMS_URL' => 'https://gulfotel.online' }.each do |name, value|
   row = InstallationConfig.find_or_initialize_by(name: name)
   row.value = value
