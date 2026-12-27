@@ -1,7 +1,7 @@
 #!/bin/bash
 # Creates (or repairs) the Midyaf test copy on the Gulfotel server: https://test.midyaf.gulfotel.online
 # Run as root while holding the server lock in PARALLEL.md. Safe to run again. Never touches a live chat.
-#   git clone -q --depth 1 --branch <branch> https://github.com/dubaiincairo/gulfotel-midyaf /opt/midyaf-test/src
+#   git clone -q --depth 1 --branch test https://github.com/dubaiincairo/gulfotel-midyaf /opt/midyaf-test/src
 #   /opt/midyaf-test/src/suite/test/setup.sh            (LOCAL=yes: only up to the answer on port 3302, for a trial elsewhere)
 set -euo pipefail
 umask 077
