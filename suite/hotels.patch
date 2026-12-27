@@ -110,16 +110,46 @@
          }
          // computers (owner, 22 Dec 2026: the phone's card "by a style that is suitable for the web"): the pencil beside the search box
          // opens the same create menu as a small drop-down; Chatwoot's own "new conversation" stays as its last line
-@@ -2363,7 +2375,7 @@
+@@ -2362,22 +2374,25 @@
+         function feed() {
            var t = Date.now(), d = desk(), jobs = [api('/conversations/meta', { status: 'open', conversation_type: 'unattended' }).then(function (r) { N.wait = r.meta.mine_count; }), api('/midyaf_home', { new: 1 }).then(function (r) { N.fresh = r.fresh; N.all = !!r.all; }),
              d ? api('/conversations', { status: 'open', inbox_id: d.id, assignee_type: 'all', page: 1, sort_by: 'created_at_asc' }).then(function (r) { N.late = near(r.data.payload); }) : null,
-             api('/midyaf_meet/list', { quick: 1 }).then(function (r) { N.meet = r.configured ? r.meetings || [] : null; }, function () { N.meet = null; }),
+-            api('/midyaf_meet/list', { quick: 1 }).then(function (r) { N.meet = r.configured ? r.meetings || [] : null; }, function () { N.meet = null; }),
 -            fetch('/midyaf/channels.json', { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (r) { N.link = r; N.at = new Date(); })];
+-          if (t - (N.mailAt || 0) > 3e5) { N.mailAt = t; jobs.push(api('/midyaf_mailbox').then(function (r) { if (!r.ready) { N.mail = null; return; } if (!r.connected || r.ended) { N.mail = 'no'; return; } return api('/midyaf_mailbox/unread').then(function (u) { N.mailIn = u.folders || {}; N.mail = Object.keys(N.mailIn).reduce(function (n, k) { return n + N.mailIn[k]; }, 0); }); }, function () { N.mail = null; })); }
++            api('/midyaf_meet/list', { quick: 1 }).then(function (r) { N.meet = r.meetings || []; N.meetOff = !r.configured; }, function () { N.meet = null; }),
 +            fetch('/midyaf/channels.json?account=' + ((location.pathname.match(/\/accounts\/(\d+)/) || [])[1] || ''), { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (r) { N.link = r; N.at = new Date(); })];
-           if (t - (N.mailAt || 0) > 3e5) { N.mailAt = t; jobs.push(api('/midyaf_mailbox').then(function (r) { if (!r.ready) { N.mail = null; return; } if (!r.connected || r.ended) { N.mail = 'no'; return; } return api('/midyaf_mailbox/unread').then(function (u) { N.mailIn = u.folders || {}; N.mail = Object.keys(N.mailIn).reduce(function (n, k) { return n + N.mailIn[k]; }, 0); }); }, function () { N.mail = null; })); }
++          if (t - (N.mailAt || 0) > 3e5) { N.mailAt = t; jobs.push(api('/midyaf_mailbox').then(function (r) { N.mailOff = !r.ready; if (!r.ready) { N.mail = boss() ? 'no' : null; return; } if (!r.connected || r.ended) { N.mail = 'no'; return; } return api('/midyaf_mailbox/unread').then(function (u) { N.mailIn = u.folders || {}; N.mail = Object.keys(N.mailIn).reduce(function (n, k) { return n + N.mailIn[k]; }, 0); }); }, function () { N.mail = null; })); }
            jobs.forEach(function (j) { if (j) j.then(fill, function () {}); }); Promise.all(jobs.slice(0, 5).map(function (j) { return j && j.then(null, function () {}); })).then(function () { window.SB_LAND.fed = 1; });   // the first five decide the form of the page (SB_READY)
          }
-@@ -3602,7 +3614,7 @@
+         // the meetings card: the same as on the Meetings page (owner, 25 Dec 2026: "this widget is better than the one in the home screen"; the drawing itself "is odd in the homepage"): a calendar page with the day of the meeting, one title, one line, one button;
+         // nothing planned, or the nearest meeting. The strip of seven days that stood here until then is gone
+         function many(n) { return en() ? n + (n === 1 ? ' more meeting' : ' more meetings') : (n === 1 ? 'واجتماع آخر' : n === 2 ? 'واجتماعان آخران' : 'و' + n + (n % 100 > 2 && n % 100 < 11 ? ' اجتماعات أخرى' : ' اجتماعاً آخر')) + ' بعده'; }
++        // not connected yet: the box and the tile stay in their place (owner, 27 Dec 2026: a new hotel looked like an older design), and an administrator can connect from here
++        function boss() { return M().getter('getCurrentRole') === 'administrator'; }
+         function agenda(bx) {
+           var now = Date.now(), all = N.meet.filter(function (m) { return m.at && (m.now || (m.at + (m.minutes || 30) * 60) * 1000 > now); }).sort(function (a, z) { return !!z.now - !!a.now || a.at - z.at; }), m = all[0], soon = m && (m.now || m.at * 1000 - now < 9e5), day = new Date(now).toDateString();
+-          var k = JSON.stringify([all, soon, m && m.at * 1000 < now, day, en()]); if (bx.dataset.k === k) return; bx.dataset.k = k; var on = bx.contains(document.activeElement) && document.activeElement.className;
++          var k = JSON.stringify([all, soon, m && m.at * 1000 < now, day, en(), N.meetOff]); if (bx.dataset.k === k) return; bx.dataset.k = k; var on = bx.contains(document.activeElement) && document.activeElement.className;
+           bx.innerHTML = '<i class="lf" aria-hidden="true"><em></em><s></s></i><small></small><b dir="auto"></b><p></p><div><button type="button" class="jn"></button></div>'; var h = bx.querySelector('small'), b = bx.querySelector('b'), s = bx.querySelector('p'), j = bx.querySelector('.jn'), lf = bx.querySelector('.lf');
+           function plan() { window.SB_PLAN({ done: function () { feed(); } }); } function say(d, o) { return new Intl.DateTimeFormat(L('ar-u-ca-gregory-nu-latn', 'en-GB'), o).format(d); }
+           if (!m) {
+             h.remove(); lf.className = 'lf e'; lf.innerHTML = svg('cal'); b.textContent = L('لا توجد اجتماعات قادمة', 'No meetings coming up'); s.textContent = L('حدد موعداً وادعُ زملاءك. الضيف ينضم من المتصفح بدون تثبيت أي برنامج.', 'Pick a time and invite your colleagues. Guests join from the browser, nothing to install.');
+             j.textContent = L('جدولة اجتماع', 'Schedule a meeting'); j.onclick = plan;
++            if (N.meetOff) { b.textContent = L('اجتماعات الفيديو غير مفعّلة بعد', 'Video meetings are not switched on yet'); if (!boss()) { s.textContent = L('يفعّلها مدير النظام مرة واحدة للجميع.', 'An administrator switches them on once for everybody.'); j.remove(); } else { j.textContent = L('تفعيل الاجتماعات', 'Switch on meetings'); j.onclick = window.SB_VIDEO; } }
+           } else {
+             var d = new Date(m.at * 1000), t1 = new Date(now), gap; t1.setHours(0, 0, 0, 0); gap = Math.floor((d - t1) / 864e5); var ags = M().getter('agents/getAgents') || [], me = M().getter('getCurrentUserID');
+             var who = [m.by && m.by.id].concat(m.people || []).filter(function (x, i, a) { return x && x !== me && a.indexOf(x) === i; }).map(function (id) { var a = ags.filter(function (x) { return x.id === id; })[0]; return a ? first(a.sb_names ? L(a.sb_names.ar, a.sb_names.en) : a.name) : ''; }).filter(Boolean);
+@@ -2408,7 +2423,7 @@
+           var cells = [['wait', N.wait, L('محادثات بانتظار ردك', 'Chats waiting for your reply'), function () { go('/unattended/conversations'); }], ['fresh', N.fresh, L('محادثات فيها رسائل جديدة', 'Chats with new messages'), mineNew]];
+           if (desk()) cells.push(['late', N.late, L('تذاكر متأخرة أو قريبة الموعد', 'Tickets late or due soon'), function () { go('/inbox/' + desk().id); }]);
+           try { if (N.mail === undefined) { if (localStorage.getItem('sb_nu_mail') !== '0') N.hold = 1; } else { N.hold = 0; localStorage.setItem('sb_nu_mail', N.mail === null ? '0' : '1'); } } catch (e) {}   // its place is kept while the mailbox answers
+-          if (N.hold || N.mail !== null && N.mail !== undefined) cells.push(['mail', N.mail, N.mail === 'no' ? L('اربط بريدك لتقرأه هنا', 'Connect your mail to read it here') : L('رسائل بريد جديدة', 'New mails'), function () { window.SB_MAIL_NEW = N.mailIn; go('/dashboard?mail=1'); }]);
++          if (N.hold || N.mail !== null && N.mail !== undefined) cells.push(['mail', N.mail, N.mailOff ? L('اربط بريد الشركة', 'Connect the company mail') : N.mail === 'no' ? L('اربط بريدك لتقرأه هنا', 'Connect your mail to read it here') : L('رسائل بريد جديدة', 'New mails'), function () { if (N.mailOff) return go('/dashboard?signin=1'); window.SB_MAIL_NEW = N.mailIn; go('/dashboard?mail=1'); }]);
+           var k = JSON.stringify(cells.map(function (c) { return [c[0], c[2]]; })); if (nu.dataset.k !== k) {
+             nu.dataset.k = k; var on = [].indexOf.call(nu.children, document.activeElement), had = {}; [].forEach.call(nu.children, function (x) { had[x.dataset.c] = x; }); nu.textContent = '';
+             cells.forEach(function (c) { var x = had[c[0]]; if (!x) { x = document.createElement('button'); x.type = 'button'; x.dataset.c = c[0]; x.innerHTML = '<b></b><span></span>'; } x.lastChild.textContent = c[2]; x.onclick = c[3]; nu.append(x); }); if (on >= 0 && nu.children[on]) nu.children[on].focus();
+@@ -3602,7 +3617,7 @@
            })(app._instance ? app._instance.vnode : app._container._vnode, 0);
          }
          // who gets a drawn picture: employees the two formal ones, guests by their first name; teams and channels keep the letter
@@ -128,7 +158,7 @@
          function names(g, f) { var o = Object.create(null); try { (window.SB_MENU.getter(g) || []).forEach(function (x) { x = f ? f(x) : x; if (x && x.name) o[String(x.name).trim()] = x.thumbnail || 1; }); } catch (e) {} return o; }
          function people() {
            if (who && Date.now() - at < 2000) return who; at = Date.now();
-@@ -4476,7 +4488,7 @@
+@@ -4476,7 +4491,7 @@
      <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
      <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
      <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>
