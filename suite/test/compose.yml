@@ -53,7 +53,7 @@ services:
       <<: *appenv
       SIDEKIQ_CONCURRENCY: "3"
     command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
-    mem_limit: 640m
+    mem_limit: 768m
   seed:                                 # one-time steps, started by setup.sh only
     <<: *app
     restart: "no"

@@ -27,12 +27,13 @@ new=$(git -C src rev-parse FETCH_HEAD); old=$(git -C src rev-parse HEAD)
 [ "$new" = "$old" ] && exit 0
 [ "$new" = "$(cat failed 2> /dev/null)" ] && exit 0
 log "new commit ${new:0:7}, updating"
-app=$(docker image inspect -f '{{.Id}}' midyaf-test/app:current); bot=$(docker image inspect -f '{{.Id}}' midyaf-test/bot:current)
+for i in app bot; do docker tag midyaf-test/$i:current midyaf-test/$i:previous; done   # without a name of its own the old image would be gone
 git -C src reset -q --hard "$new"; chmod -R go+rX src/suite
 if build && start; then rm -f failed; log "on ${new:0:7}"; exit 0; fi
 echo "$new" > failed
 log "${new:0:7} did not start (see last-*.log), going back"
 git -C src reset -q --hard "$old"; chmod -R go+rX src/suite
-docker tag "$app" midyaf-test/app:current; docker tag "$bot" midyaf-test/bot:current; dc up -d > /dev/null 2>&1; dc restart caddy > /dev/null 2>&1
+for i in app bot; do docker tag midyaf-test/$i:previous midyaf-test/$i:current; done
+dc up -d > /dev/null 2>&1; dc restart caddy > /dev/null 2>&1
 healthy && log "the commit before it runs again" || log "the commit before it does not answer either: needs a person"
 exit 1
