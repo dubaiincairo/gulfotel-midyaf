@@ -21,6 +21,9 @@ module GulfotelPortalSso
   PORTAL = ENV.fetch('GULFOTEL_PORTAL_URL', 'https://my.gulfotel.online').chomp('/')
   ISSUER = ENV.fetch('GULFOTEL_PORTAL_ISSUER', PORTAL)
   CONFIG_NAME = 'GULFOTEL_PORTAL_SSO_KEYS'
+  # A client's own copy: the portal's id of that one company. Everybody else is sent back, and no account is ever made here.
+  # Not set (test copy): any company with a good ticket gets its own account.
+  COMPANY = ENV['GULFOTEL_COMPANY_ID'].to_s.strip.presence
   MAX_AGE = 120
   LEEWAY = 5
 
@@ -85,9 +88,15 @@ module GulfotelPortalSso
 
   def account_for(claims)
     co = claims['co'].to_s
-    account = Account.find_by(id: claims['acc'].to_i) if claims['acc'].present?
-    account ||= Account.where("custom_attributes ->> 'gulfotel_company_id' = ?", co).order(:id).first
-    account ||= Account.create!(name: claims['cn'].presence || 'Hotel', locale: 'ar')
+    if COMPANY
+      return nil unless co == COMPANY
+
+      account = Account.order(:id).first or return nil # the one setup/base.rb made
+    else
+      account = Account.find_by(id: claims['acc'].to_i) if claims['acc'].present?
+      account ||= Account.where("custom_attributes ->> 'gulfotel_company_id' = ?", co).order(:id).first
+      account ||= Account.create!(name: claims['cn'].presence || 'Hotel', locale: 'ar')
+    end
     attrs = (account.custom_attributes || {}).to_h
     linked = attrs['gulfotel_company_id']
     return nil if linked.present? && linked != co # this account belongs to another company

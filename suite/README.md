@@ -50,6 +50,7 @@ project, own port, own database, own keys.
 | `MIDYAF_BOT_URL` | `http://bot:3100` | the same, or leave it out: the app reads the branches from the bot inside. The address Chatwoot calls the bot at must be public; `base.rb` takes `FRONTEND_URL` for it |
 | `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` | `true` | **never set it** |
 | Network | sealed, no way out | needs the way out (Meta, mail); only the door's port is open, on 127.0.0.1 |
+| `GULFOTEL_COMPANY_ID` | not set: any invented company may enter | **always set**: the portal's id of this client. Everybody else is sent back to the portal, and no second account is made |
 | `GULFOTEL_PORTAL_URL` | the test portal | leave it out: the live portal is the default |
 | `SECRET_KEY_BASE`, `POSTGRES_PASSWORD`, `REDIS_PASSWORD` | made by `setup.sh` | made new for each client, never copied |
 | E-mail: `SMTP_ADDRESS`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_DOMAIN`, `SMTP_AUTHENTICATION`, `SMTP_ENABLE_STARTTLS_AUTO`, `MAILER_SENDER_EMAIL` | none | needed: invitations and "forgot your password" go by e-mail |
