@@ -177,6 +177,12 @@
     </script>
     <%= vite_client_tag %>
     <%= vite_javascript_tag @application_pack %>
+    <%# on the way in from the portal: the system itself is fetched while the ticket is checked, not after it %>
+    <% if params[:sso_auth_token].present? %>
+      <% way_in = ViteRuby.instance.manifest.resolve_entries('dashboard', type: :javascript) %>
+      <% way_in[:scripts].each do |file| %><link rel="prefetch" as="script" crossorigin href="<%= file %>"><% end %>
+      <% way_in[:stylesheets].each do |file| %><link rel="prefetch" as="style" href="<%= file %>"><% end %>
+    <% end %>
     <%# Midyaf (owner, 25 Nov 2026: "Arabic messages 100% RTL"): each paragraph / line of a message takes the direction of
         its first letter, so Arabic lines sit on the right even in the English interface; English messages stay left. %>
     <%# Same rule for the reply / private-note box (owner, 5 Dec 2026): an Arabic draft is typed and shown right-to-left
@@ -531,7 +537,7 @@
           d = document.createElement('div'); d.className = 'sb-room'; d.setAttribute('aria-hidden', 'true'); document.body.insertBefore(d, document.body.firstChild);
           var tall = matchMedia('(max-aspect-ratio: 1/1)'), calm = matchMedia('(prefers-reduced-motion: reduce)');
           function film() {
-            d.textContent = ''; if (calm.matches || (navigator.connection && navigator.connection.saveData)) return;
+            d.textContent = ''; if (calm.matches || /[?&]sso_auth_token=/.test(location.search) || (navigator.connection && navigator.connection.saveData)) return;   // on the way in from the portal the still picture is enough
             if (window.SB_LOOK && SB_LOOK.pic) { if (SB_LOOK.film) window.SB_FILM(d, SB_LOOK.film); return; }
             window.SB_FILM(d, '/brand-assets/midyaf/room' + (tall.matches ? '-phone' : '') + '.mp4?v=4');
           }

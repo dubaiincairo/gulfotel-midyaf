@@ -56,6 +56,7 @@ that made the switch and the deletion are in the history (commit `e889058`, `sui
 - **E-mail** is not set, as on the old Midyaf: people come in through the portal, so nobody needs an invitation. For invitations, "forgot your password" and e-mail
   alerts add to `/opt/midyaf/.env`: `SMTP_ADDRESS`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_DOMAIN`, `SMTP_AUTHENTICATION`, `SMTP_ENABLE_STARTTLS_AUTO`,
   `MAILER_SENDER_EMAIL`.
+- **Speed:** the program's own files are packed once while the image is built (`pack/pack.mjs`); without it the first visit waits 14 seconds for one file.
 - **Backup:** `live/backup.sh` at 02:25 (database, files, the bot's data, settings) into the folder that the nightly backup takes off the server at 02:40. One client
   cannot be restored alone: all accounts are in one database.
 
