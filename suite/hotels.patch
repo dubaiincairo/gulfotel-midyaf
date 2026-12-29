@@ -235,7 +235,7 @@
      <%# company sign-in with Zoho or Google (owner, 24 Dec 2026): brand-assets/midyaf/sb-signin.js, server midyaf_signin.rb %>
      <script>window.SB_SIGNIN = '<%= MidyafSignin.button(request.host) if defined?(MidyafSignin) %>'; window.SB_CODES = '<%= MidyafCodes.ways.join(',') if defined?(MidyafCodes) %>';</script>
 -    <script src="/brand-assets/midyaf/sb-codes.js?v=2" defer></script>
-+    <script src="/brand-assets/midyaf/sb-codes.js?v=3" defer></script>
++    <script src="/brand-assets/midyaf/sb-codes.js?v=4" defer></script>
      <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
      <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
      <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>
@@ -244,7 +244,7 @@
      <%# Google reviews as a channel, answered from the chats (owner, 24 Dec 2026): brand-assets/midyaf/sb-reviews.js, server midyaf_reviews.rb %>
      <script src="/brand-assets/midyaf/sb-reviews.js?v=2" defer></script>
 +    <%# text messages through Taqnyat or Corbit (owner, 28 Dec 2026): brand-assets/midyaf/sb-sms.js, server midyaf_sms.rb %>
-+    <script src="/brand-assets/midyaf/sb-sms.js?v=1" defer></script>
++    <script src="/brand-assets/midyaf/sb-sms.js?v=2" defer></script>
    </body>
  </html>
 --- a/app/config/initializers/midyaf_assistant.rb
@@ -505,7 +505,7 @@
    TICKETS_ACCOUNT = ENV.fetch('MIDYAF_TICKETS_ACCOUNT', '1')
    # company => what it needs besides the key
 -  SMS = { 'taqnyat' => %w[sender], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
-+  SMS = { 'taqnyat' => %w[sender], 'corbit' => %w[sender], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
++  SMS = { 'taqnyat' => %w[sender], 'corbit' => %w[sender], 'jawaly' => %w[sender id], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
    # WhatsApp refuses this one person: no reason to tell everybody that WhatsApp is down
    PERSONAL = [131_026, 131_030, 131_049, 131_050, 131_056].freeze
  
@@ -523,7 +523,7 @@
      list = list.reject { |_, to| list.values.count(to) > 1 }
      list.slice(*AccountUser.where(account_id: account_id, user_id: list.keys).pluck(:user_id).map(&:to_s))
    rescue StandardError => e
-@@ -149,15 +150,18 @@
+@@ -149,15 +150,19 @@
      provider = wish[:provider].to_s
      raise Failed, 'provider' unless SMS.key?(provider)
  
@@ -532,6 +532,7 @@
 +    text = '' unless WORDS_IN.include?(provider)
 +    raise Failed, 'text' unless text.empty? || text.match?(/\A[\p{L}\p{N} ._-]{1,100}\z/)
 +    key = shared_key(account_id, provider).to_s if key.empty? && settings(account_id).dig('sms', 'provider') != provider # the account of the page «الرسائل النصية»
++    id, key = key.split(':', 2) if provider == 'jawaly' && key.include?(':') # that page keeps the two keys of 4jawaly as one
      raise Failed, 'sender' unless sender.match?(/\A[A-Za-z0-9+][A-Za-z0-9 ._+-]{1,39}\z/)
      raise Failed, 'id' unless SMS[provider].exclude?('id') || id.match?(/\A[\x21-\x7E]{3,100}\z/)
      raise Failed, 'key' unless key.empty? || key.match?(/\A[\x21-\x7E]{10,300}\z/)
@@ -545,12 +546,12 @@
        raise Failed, 'key' if key.empty? && !(old['provider'] == provider && old['key'])
  
        now['key'] = key.empty? ? old['key'] : seal(key)
-@@ -165,6 +169,14 @@
+@@ -165,6 +170,14 @@
      end
    end
  
 +  # these companies want every text registered with them (Saudi rule from 1 Jan 2027): "text" is its number or name there
-+  WORDS_IN = %w[taqnyat corbit].freeze
++  WORDS_IN = %w[taqnyat corbit jawaly].freeze
 +
 +  def shared_key(account_id, provider)
 +    set = MidyafSms.settings(account_id)
@@ -560,7 +561,7 @@
    def forget(account_id)
      write(account_id) { |was| was.except('sms') }
    end
-@@ -292,24 +304,50 @@
+@@ -292,24 +305,53 @@
      raise Failed, PERSONAL.include?(number) ? 'person' : 'refused'
    end
  
@@ -612,6 +613,9 @@
 +                when 'corbit'
 +                  r = by_corbit(set, to, parcel, json.merge('Authorization' => "Bearer #{secret}"))
 +                  [r, ->(x) { x.dig('data', 'message', 'id').present? }]
++                when 'jawaly'
++                  r = HTTParty.post("#{MidyafSms::COMPANIES['jawaly']}/api/v1/account/area/sms/send", **o, headers: json, basic_auth: { username: set['id'], password: secret }, body: { messages: [{ text: text, numbers: [to], sender: set['sender'] }] }.to_json)
++                  [r, ->(x) { Array(x['messages']).grep(Hash).first.then { |m| m ? m['err_text'].blank? && Array(m['error_numbers']).empty? : x['job_id'].present? } }]
                  when 'unifonic'
                    r = HTTParty.post('https://el.cloud.unifonic.com/rest/SMS/messages', **o, headers: { 'Accept' => 'application/json' }, body: { AppSid: secret, SenderID: set['sender'], Body: text, Recipient: to, responseType: 'JSON' })
                    [r, ->(x) { x['success'].to_s == 'true' }]
@@ -1393,7 +1397,7 @@
  #sb-codes .lst form { display: flex; flex: 1 1 100%; gap: 8px; align-items: center; } #sb-codes .lst li.ed { flex-wrap: wrap; padding: 12px 0; } #sb-codes .lst form input { flex: 1 1 0; min-width: 0; height: 40px; } #sb-codes .lst .say { flex: 1 1 100%; }
  @container (max-width: 860px) { #sb-codes .cds, #sb-codes .lst { grid-template-columns: minmax(0, 1fr); } #sb-codes .lst li:nth-child(2) { border-top: 1px solid var(--ln); } }`);
 -  var el = null, st = null, open = { edit: 0, sms: false, from: false, all: false }, tryer = {}, msg = {}, lang = '', NAMES = { taqnyat: ['تقنيات', 'Taqnyat'], unifonic: ['يونيفونك', 'Unifonic'], msegat: ['مسجات', 'Msegat'], twilio: ['تويليو', 'Twilio'] };
-+  var el = null, st = null, open = { edit: 0, sms: false, from: false, all: false }, tryer = {}, msg = {}, lang = '', NAMES = { taqnyat: ['تقنيات', 'Taqnyat'], corbit: ['كوربت', 'Corbit'], unifonic: ['يونيفونك', 'Unifonic'], msegat: ['مسجات', 'Msegat'], twilio: ['تويليو', 'Twilio'] };
++  var el = null, st = null, open = { edit: 0, sms: false, from: false, all: false }, tryer = {}, msg = {}, lang = '', NAMES = { taqnyat: ['تقنيات', 'Taqnyat'], corbit: ['كوربت', 'Corbit'], jawaly: ['فورجوالي', '4jawaly'], unifonic: ['يونيفونك', 'Unifonic'], msegat: ['مسجات', 'Msegat'], twilio: ['تويليو', 'Twilio'] };
    function L(a, e) { return window.SB_LTR && window.SB_LTR() ? e : a; }
    function api() { return '/api/v1/accounts/' + window.SB_MENU.acct() + '/midyaf_codes'; }
    function staff() { var hide = window.SB_DM_HIDE || []; return (window.SB_MENU.getter('agents/getAgents') || []).filter(function (a) { return hide.indexOf(a.id) < 0 || a.id === (st && st.me); }); }
@@ -1411,7 +1415,7 @@
      var x = st.sms, form = open.sms || !x.saved, p = open.co || x.provider || 'taqnyat', same = p === x.provider, F = function (t, k, v, o) { o = o || {}; return '<label class="f"><span>' + t + '</span><input dir="ltr" name="' + k + '" value="' + esc(v) + '" type="' + (o.type || 'text') + '" placeholder="' + esc(o.ph || '') + '" autocomplete="' + (o.type ? 'new-password' : 'off') + '" spellcheck="false" maxlength="300">' + (o.s ? '<small>' + o.s + '</small>' : '') + '</label>'; };
      return '<section class="c cd">' + head('sms', x, x.saved ? L('عبر ', 'Through ') + L(NAMES[x.provider][0], NAMES[x.provider][1]) + L('، باسم ', ', as ') + '<bdi>' + esc(x.sender) + '</bdi>' : L('يحتاج عقداً مع شركة رسائل واسم مرسل مسجلاً.', 'Needs a contract with an SMS company and a registered sender name.')) +
 -      (!open.sms && !x.saved ? '<div class="row"><button type="button" class="b" data-k="sms">' + L('إدخال بيانات الشركة', 'Enter the company details') + '</button></div>' : form ? '<form data-f="sms"><label class="f"><span>' + L('الشركة', 'Company') + '</span><select name="company">' + Object.keys(st.companies).map(function (k) { return '<option value="' + k + '"' + (k === p ? ' selected' : '') + '>' + L(NAMES[k][0], NAMES[k][1]) + '</option>'; }).join('') + '</select></label>' + F(L('اسم المرسل', 'Sender name'), 'sender', same ? x.sender : '', { ph: 'MyHotel', s: L('كما سُجل لدى الشركة.', 'As registered with the company.') }) + (st.companies[p].indexOf('id') >= 0 ? F(p === 'twilio' ? 'Account SID' : L('اسم المستخدم', 'User name'), 'id', same ? x.id : '') : '') + F({ unifonic: 'AppSid', twilio: 'Auth Token' }[p] || L('مفتاح الربط', 'API key'), 'key', '', { type: 'password', ph: same && x.saved ? '••••••••••••' : '', s: same && x.saved ? L('محفوظ. اكتب هنا فقط إذا أردت تغييره.', 'Saved. Type here only to change it.') : L('يُحفظ مشفراً ولا يظهر مرة أخرى.', 'Kept encrypted and never shown again.') }) +
-+      (!open.sms && !x.saved ? '<div class="row"><button type="button" class="b" data-k="sms">' + L('إدخال بيانات الشركة', 'Enter the company details') + '</button></div>' : form ? '<form data-f="sms"><label class="f"><span>' + L('الشركة', 'Company') + '</span><select name="company">' + Object.keys(st.companies).map(function (k) { return '<option value="' + k + '"' + (k === p ? ' selected' : '') + '>' + L(NAMES[k][0], NAMES[k][1]) + '</option>'; }).join('') + '</select></label>' + F(L('اسم المرسل', 'Sender name'), 'sender', same ? x.sender : '', { ph: 'MyHotel', s: L('كما سُجل لدى الشركة.', 'As registered with the company.') }) + (st.companies[p].indexOf('id') >= 0 ? F(p === 'twilio' ? 'Account SID' : L('اسم المستخدم', 'User name'), 'id', same ? x.id : '') : '') + F({ unifonic: 'AppSid', twilio: 'Auth Token' }[p] || L('مفتاح الربط', 'API key'), 'key', '', { type: 'password', ph: same && x.saved ? '••••••••••••' : '', s: same && x.saved ? L('محفوظ. اكتب هنا فقط إذا أردت تغييره.', 'Saved. Type here only to change it.') : st.shared === p ? L('اتركه فارغاً لاستخدام المفتاح المحفوظ في صفحة الرسائل النصية.', 'Leave it empty to use the key saved on the text messages page.') : L('يُحفظ مشفراً ولا يظهر مرة أخرى.', 'Kept encrypted and never shown again.') }) + ((st.registered || []).indexOf(p) >= 0 ? F(L('النص المسجل (اختياري)', 'Registered text (optional)'), 'text', same ? x.text : '', { s: L('من 1 يناير 2027 تُسجَّل النصوص لدى الشركة. سجّل هذا النص، ثم اكتب هنا اسمه أو رقمه عندها: ', 'From 1 January 2027 texts are registered with the company. Register this one, then enter its name or number here: ') + '<br><bdi>' + esc(st.code_text[L('ar', 'en')]) + '</bdi>' }) : '') +
++      (!open.sms && !x.saved ? '<div class="row"><button type="button" class="b" data-k="sms">' + L('إدخال بيانات الشركة', 'Enter the company details') + '</button></div>' : form ? '<form data-f="sms"><label class="f"><span>' + L('الشركة', 'Company') + '</span><select name="company">' + Object.keys(st.companies).map(function (k) { return '<option value="' + k + '"' + (k === p ? ' selected' : '') + '>' + L(NAMES[k][0], NAMES[k][1]) + '</option>'; }).join('') + '</select></label>' + F(L('اسم المرسل', 'Sender name'), 'sender', same ? x.sender : '', { ph: 'MyHotel', s: L('كما سُجل لدى الشركة.', 'As registered with the company.') }) + (st.companies[p].indexOf('id') >= 0 ? F(p === 'twilio' ? 'Account SID' : p === 'jawaly' ? L('المفتاح الأول', 'API key') : L('اسم المستخدم', 'User name'), 'id', same ? x.id : '', p === 'jawaly' && !same && st.shared === p ? { s: L('اتركه فارغاً لاستخدام المفتاح المحفوظ في صفحة الرسائل النصية.', 'Leave it empty to use the key saved on the text messages page.') } : 0) : '') + F({ unifonic: 'AppSid', twilio: 'Auth Token', jawaly: L('المفتاح السري', 'API secret') }[p] || L('مفتاح الربط', 'API key'), 'key', '', { type: 'password', ph: same && x.saved ? '••••••••••••' : '', s: same && x.saved ? L('محفوظ. اكتب هنا فقط إذا أردت تغييره.', 'Saved. Type here only to change it.') : st.shared === p ? L('اتركه فارغاً لاستخدام المفتاح المحفوظ في صفحة الرسائل النصية.', 'Leave it empty to use the key saved on the text messages page.') : L('يُحفظ مشفراً ولا يظهر مرة أخرى.', 'Kept encrypted and never shown again.') }) + ((st.registered || []).indexOf(p) >= 0 ? F(L('النص المسجل (اختياري)', 'Registered text (optional)'), 'text', same ? x.text : '', { s: L('من 1 يناير 2027 تُسجَّل النصوص لدى الشركة. سجّل هذا النص، ثم اكتب هنا اسمه أو رقمه عندها: ', 'From 1 January 2027 texts are registered with the company. Register this one, then enter its name or number here: ') + '<br><bdi>' + esc(st.code_text[L('ar', 'en')]) + '</bdi>' }) : '') +
          '<div class="row"><button class="b p">' + L('حفظ', 'Save') + '</button><button type="button" class="b t" data-k="sms">' + L('إلغاء', 'Cancel') + '</button>' + (x.saved ? '<button type="button" class="b t x" data-k="forget">' + (open.sure ? L('اضغط مرة أخرى للحذف', 'Press again to remove') : L('حذف', 'Remove')) + '</button>' : '') + '</div></form>' : toggle('sms', x.on, !!x.tested) + trouble(x) + trial('sms')) + told('sms') +
        (x.saved && !form ? '<div class="row"><button type="button" class="b' + (x.tested ? '' : ' p') + '" data-k="try" data-w="sms">' + (tryer.sms ? L('إرسال رمز آخر', 'Send another code') : L('تجربة على جوالي', 'Try on my mobile')) + '</button><button type="button" class="b t" data-k="sms">' + L('تعديل', 'Edit') + '</button></div>' : '') + '<p class="s">' + L('مفيد لمن لا يستخدم واتساب. السعر حسب عقدك مع الشركة.', 'Useful for people without WhatsApp. The price depends on your contract.') + '</p></section>';
    }

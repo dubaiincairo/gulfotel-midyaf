@@ -1,19 +1,34 @@
-# Text messages (config/initializers/midyaf_sms.rb) against two stand-in companies, on a throw-away copy only (it makes two hotels and leaves them there).
-# The copy's .env needs MIDYAF_TAQNYAT_URL=http://rails:9701 and MIDYAF_CORBIT_URL=http://rails:9702, so nothing can reach the real companies:
+# Text messages (config/initializers/midyaf_sms.rb) against three stand-in companies, on a throw-away copy only (it makes two hotels and leaves them there).
+# The copy's .env needs MIDYAF_TAQNYAT_URL=http://rails:9701, MIDYAF_CORBIT_URL=http://rails:9702 and MIDYAF_JAWALY_URL=http://rails:9703, so nothing can reach the real companies:
 #   docker compose exec -T rails bundle exec rails runner - < sms-check.rb
-abort 'the two stand-in addresses are missing in .env' unless MidyafSms::COMPANIES.values == %w[http://rails:9701 http://rails:9702]
+abort 'the three stand-in addresses are missing in .env' unless MidyafSms::COMPANIES.values == %w[http://rails:9701 http://rails:9702 http://rails:9703]
 $stdout.sync = true
 BAD = []
 ok = ->(what, good, more = nil) { puts "#{good ? 'ok  ' : 'FAIL'} #{what}#{" (#{more})" if more && !good}"; BAD << what unless good }
 says = ->(word, what, &work) { got = begin; work.call; 'nothing'; rescue MidyafSms::Failed => e; e.message; end; ok.call(what, got == word, got) }
 fresh = -> { ActiveRecord::Base.connection.clear_query_cache }
 
-# ---- the two companies. SEEN = what they were asked; ACT = how they behave next
+# ---- the three companies. SEEN = what they were asked; ACT = how they behave next
 SEEN = Queue.new
 LAST = []
 ACT = {}
 GOOD = 'good-key-of-the-hotel-123'
+PAIR = %w[the-app-key-77 the-app-secret-88].freeze
+# 4jawaly: the answers as its own published package reads them (n8n-nodes-fourjawaly 1.20.2)
+def jawaly(verb, path, head, body)
+  return [400, { code: 400, message: 'التوكن منتهى او انة غير مفعل', is_token_expired: true }] unless head['authorization'] == "Basic #{Base64.strict_encode64(PAIR.join(':'))}"
+  return ACT.delete(:next) if ACT[:next] && verb == 'POST'
+
+  case path
+  when %r{\A/api/v1/account/area/me/packages\?} then [200, { code: 200, total_balance: 640 }]
+  when %r{\A/api/v1/account/area/senders\?} then [200, { code: 200, items: { data: [{ sender_name: 'OASIS', is_default: 1, status: 1 }] } }]
+  when '/api/v1/account/area/sms/send' then [200, { code: 200, job_id: SecureRandom.hex(6), messages: [{ inserted_numbers: body['messages'][0]['numbers'].size, error_numbers: [] }] }]
+  else [405, { message: '' }]
+  end
+end
+
 def answer(port, verb, path, head, body)
+  return jawaly(verb, path, head, body) if port == 9703
   return [401, port == 9701 ? { statusCode: 401, message: 'Unauthorized' } : { code: 'C-02001' }] unless head['authorization'] == "Bearer #{GOOD}"
   return ACT.delete(:next) if ACT[:next] && verb == 'POST' && path.match?(%r{/messages|/send\z})
 
@@ -37,7 +52,7 @@ def answer(port, verb, path, head, body)
     end
   end
 end
-[9701, 9702].each do |port|
+[9701, 9702, 9703].each do |port|
   door = TCPServer.new('0.0.0.0', port)
   Thread.new do
     loop do
@@ -265,6 +280,39 @@ MidyafAccount.with(a) do
 end
 text = C.words({ 'to' => 'x', 'lang' => 'ar', 'code' => '123456' }, registered: true)
 ok.call('the code text fits the rule: one message, the code once, not last', MidyafSms.parts(text) == 1 && text.scan('123456').size == 1 && !text.strip.end_with?('123456'), text)
+
+# ---- the hotel changes to 4jawaly: two keys, no reports
+ok.call('4jawaly: one key alone is not enough', web.call(boss, a, { do: 'connect', provider: 'jawaly', key: PAIR[0] })[1]['error'] == 'key')
+ok.call('4jawaly: a wrong pair is refused', web.call(boss, a, { do: 'connect', provider: 'jawaly', key: PAIR[0], secret: 'not-the-secret' })[1]['error'] == 'key')
+ok.call('Corbit is still connected after that', web.call(boss, a, nil, '?view=set')[1]['provider'] == 'corbit')
+c, d = web.call(boss, a, { do: 'connect', provider: 'jawaly', key: PAIR[0], secret: PAIR[1] })
+ok.call('4jawaly: balance and names; the old names are gone, sending is off', c == 200 && d.dig('live', 'balance') == 640 && d.dig('live', 'senders') == [{ 'name' => 'OASIS', 'ok' => true }] && d['sender'].nil? && !d['on'] && d['hook'].nil? && d['price'] == 0.14, d.to_s[0, 400])
+ok.call('neither key is ever shown', PAIR.none? { |k| d.to_s.include?(k) || MidyafAccount.row('MIDYAF_SMS', a).value.to_s.include?(k) })
+web.call(boss, a, { do: 'save', sender: 'OASIS' })
+web.call(boss, a, { do: 'switch', on: true })
+MidyafAccount.with(a) { MidyafSms.write_text('confirm', 'ar', 'حجزك رقم {booking} مؤكد والوصول {arrival} بإذن الله', '55') }
+web.call(boss, a, { do: 'send', to: '0520009001', booking: '91', arrival: arrive })
+x = sends.call.last
+one = newest.call
+ok.call('4jawaly gets the whole text', x[:port] == 9703 && x[:body]['messages'][0].then { |m| m['numbers'] == ['966520009001'] && m['sender'] == 'OASIS' && m['text'].start_with?('حجزك رقم 91 مؤكد') }, x.to_s)
+one = MidyafLog.run("SELECT * FROM midyaf_log WHERE account_id = ? AND kind = 'sms' AND data->>'to' = '966520009001' AND data->>'what' = 'confirm' ORDER BY id DESC LIMIT 1", a.id).first
+ok.call('it shows as sent, and nobody is asked for a report', one['data']['state'] == 'sent' && one['ref'].to_s.length > 5 && !one['data'].key?('next'), one.to_s)
+n = LAST.size
+MidyafAccount.with(a) { MidyafSms.round(a) }
+ok.call('the minute round asks 4jawaly nothing', LAST[n..].none? { |y| y[:path].include?('report') })
+{ { code: 400, message: 'الرصيد غير كافي' } => 'balance', { code: 400, message: 'اسم المرسل غير مفعل' } => 'sender', { code: 200, job_id: 'x', messages: [{ err_text: 'النص غير مسجل' }] } => 'text',
+  { code: 200, job_id: 'x', messages: [{ error_numbers: [{ number: '9665', error: 'x' }] }] } => 'number', { code: 400, message: 'xyz' } => 'refused', { code: 400, message: 'x', is_token_expired: true } => 'key' }.each_with_index do |(said, word), i|
+  ACT[:next] = [said[:code], said]
+  ok.call("4jawaly refuses: #{word}", web.call(boss, a, { do: 'send', what: 'remind', to: "05200098#{10 + i}", booking: '7', arrival: arrive })[1]['error'] == word, newest.call['data'].to_s)
+end
+MidyafAccount.with(a) do
+  C.sms(a.id, { provider: 'jawaly', sender: 'OASIS', id: '', key: '' })
+  C.by_sms({ 'account' => a.id, 'to' => '966520001111', 'lang' => 'ar', 'code' => '654321' })
+  ok.call('the sign-in code goes through 4jawaly with the keys of this page', sends.call.last.then { |y| y[:port] == 9703 && y[:body]['messages'][0]['text'].include?('654321') }, sends.call.last.to_s)
+  ACT[:next] = [200, { code: 200, messages: [{ err_text: 'x' }] }]
+  got = begin; C.by_sms({ 'account' => a.id, 'to' => '966520001111', 'lang' => 'ar', 'code' => '654321' }); 'sent'; rescue C::Failed => e; e.message; end
+  ok.call('a refused code is not called sent', got == 'refused', got)
+end
 
 ok.call('disconnected', web.call(boss, a, { do: 'forget' })[1]['saved'] == false && !MidyafSms.ready?(MidyafSms.settings(a)))
 puts BAD.empty? ? 'ALL GOOD' : "#{BAD.size} WRONG: #{BAD.join('; ')}"

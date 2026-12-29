@@ -22,7 +22,7 @@ module MidyafCodes
   TICKETS = ENV.fetch('MIDYAF_TICKETS_FILE', '/bot/tickets.json')
   TICKETS_ACCOUNT = ENV.fetch('MIDYAF_TICKETS_ACCOUNT', '1')
   # company => what it needs besides the key
-  SMS = { 'taqnyat' => %w[sender], 'corbit' => %w[sender], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
+  SMS = { 'taqnyat' => %w[sender], 'corbit' => %w[sender], 'jawaly' => %w[sender id], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
   # WhatsApp refuses this one person: no reason to tell everybody that WhatsApp is down
   PERSONAL = [131_026, 131_030, 131_049, 131_050, 131_056].freeze
 
@@ -154,6 +154,7 @@ module MidyafCodes
     text = '' unless WORDS_IN.include?(provider)
     raise Failed, 'text' unless text.empty? || text.match?(/\A[\p{L}\p{N} ._-]{1,100}\z/)
     key = shared_key(account_id, provider).to_s if key.empty? && settings(account_id).dig('sms', 'provider') != provider # the account of the page «الرسائل النصية»
+    id, key = key.split(':', 2) if provider == 'jawaly' && key.include?(':') # that page keeps the two keys of 4jawaly as one
     raise Failed, 'sender' unless sender.match?(/\A[A-Za-z0-9+][A-Za-z0-9 ._+-]{1,39}\z/)
     raise Failed, 'id' unless SMS[provider].exclude?('id') || id.match?(/\A[\x21-\x7E]{3,100}\z/)
     raise Failed, 'key' unless key.empty? || key.match?(/\A[\x21-\x7E]{10,300}\z/)
@@ -170,7 +171,7 @@ module MidyafCodes
   end
 
   # these companies want every text registered with them (Saudi rule from 1 Jan 2027): "text" is its number or name there
-  WORDS_IN = %w[taqnyat corbit].freeze
+  WORDS_IN = %w[taqnyat corbit jawaly].freeze
 
   def shared_key(account_id, provider)
     set = MidyafSms.settings(account_id)
@@ -348,6 +349,9 @@ module MidyafCodes
                 when 'corbit'
                   r = by_corbit(set, to, parcel, json.merge('Authorization' => "Bearer #{secret}"))
                   [r, ->(x) { x.dig('data', 'message', 'id').present? }]
+                when 'jawaly'
+                  r = HTTParty.post("#{MidyafSms::COMPANIES['jawaly']}/api/v1/account/area/sms/send", **o, headers: json, basic_auth: { username: set['id'], password: secret }, body: { messages: [{ text: text, numbers: [to], sender: set['sender'] }] }.to_json)
+                  [r, ->(x) { Array(x['messages']).grep(Hash).first.then { |m| m ? m['err_text'].blank? && Array(m['error_numbers']).empty? : x['job_id'].present? } }]
                 when 'unifonic'
                   r = HTTParty.post('https://el.cloud.unifonic.com/rest/SMS/messages', **o, headers: { 'Accept' => 'application/json' }, body: { AppSid: secret, SenderID: set['sender'], Body: text, Recipient: to, responseType: 'JSON' })
                   [r, ->(x) { x['success'].to_s == 'true' }]

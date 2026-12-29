@@ -4489,7 +4489,7 @@
     <script>window.addEventListener('load', function () { var n = 0, iv = setInterval(function () { try { var u = window.SB_MENU.getter('getCurrentUser'); if (u && u.id) { clearInterval(iv); var x = u.sb_names || {}; localStorage.setItem('sb_me', JSON.stringify({ id: u.id, ar: x.ar || '', en: x.en || '' })); } } catch (e) {} if (++n > 40) clearInterval(iv); }, 1500); });</script>
     <%# company sign-in with Zoho or Google (owner, 24 Dec 2026): brand-assets/midyaf/sb-signin.js, server midyaf_signin.rb %>
     <script>window.SB_SIGNIN = '<%= MidyafSignin.button(request.host) if defined?(MidyafSignin) %>'; window.SB_CODES = '<%= MidyafCodes.ways.join(',') if defined?(MidyafCodes) %>';</script>
-    <script src="/brand-assets/midyaf/sb-codes.js?v=3" defer></script>
+    <script src="/brand-assets/midyaf/sb-codes.js?v=4" defer></script>
     <script src="/brand-assets/midyaf/sb-signin.js?v=7" defer></script>
     <script src="/brand-assets/midyaf/sb-look.js?v=4" defer></script>
     <%# rules of the menu bot (owner, 27 Dec 2026): brand-assets/midyaf/sb-bot.js; the rules live in the bot itself (bot/src/rules.ts) %>
@@ -4497,6 +4497,6 @@
     <%# Google reviews as a channel, answered from the chats (owner, 24 Dec 2026): brand-assets/midyaf/sb-reviews.js, server midyaf_reviews.rb %>
     <script src="/brand-assets/midyaf/sb-reviews.js?v=2" defer></script>
     <%# text messages through Taqnyat or Corbit (owner, 28 Dec 2026): brand-assets/midyaf/sb-sms.js, server midyaf_sms.rb %>
-    <script src="/brand-assets/midyaf/sb-sms.js?v=1" defer></script>
+    <script src="/brand-assets/midyaf/sb-sms.js?v=2" defer></script>
   </body>
 </html>

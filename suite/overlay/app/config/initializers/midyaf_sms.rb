@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Text messages (SMS) of a hotel through the company it has a contract with: Taqnyat or Corbit, the hotel chooses (owner, 28 Dec 2026).
+# Text messages (SMS) of a hotel through the company it has a contract with: Taqnyat, Corbit or 4jawaly, the hotel chooses (owner, 28 and 29 Dec 2026).
 #   1. Service messages to one guest, sent from here: booking confirmation, arrival reminder, "our WhatsApp reply did not reach you". Each one shows
 #      whether it arrived. Nothing is sent before an administrator connects the company and switches the message on.
 #   2. Advertising: Saudi rules (CST, "Curbing SPAM", 4.6.5) do not let a program hand an advertising campaign to the SMS company. So this file only
@@ -14,9 +14,10 @@
 module MidyafSms
   CONFIG = 'MIDYAF_SMS'
   ZONE = 'Asia/Riyadh'
-  COMPANIES = { 'taqnyat' => ENV.fetch('MIDYAF_TAQNYAT_URL', 'https://api.taqnyat.sa'), 'corbit' => ENV.fetch('MIDYAF_CORBIT_URL', 'https://api.corbit.sa') }.freeze
+  COMPANIES = { 'taqnyat' => ENV.fetch('MIDYAF_TAQNYAT_URL', 'https://api.taqnyat.sa'), 'corbit' => ENV.fetch('MIDYAF_CORBIT_URL', 'https://api.corbit.sa'),
+                'jawaly' => ENV.fetch('MIDYAF_JAWALY_URL', 'https://api-sms.4jawaly.com') }.freeze
   # riyals for one message part; only an estimate until the administrator writes the price of the own contract
-  PRICE = { 'taqnyat' => 0.106, 'corbit' => 0.11 }.freeze
+  PRICE = { 'taqnyat' => 0.106, 'corbit' => 0.11, 'jawaly' => 0.14 }.freeze
   LANGS = %w[ar en].freeze
   # what a message may contain. 70 letters are one Arabic message, 160 one English message
   TEXTS = {
@@ -63,6 +64,8 @@ module MidyafSms
 
     was = settings
     key = wish[:key].to_s.strip
+    # 4jawaly gives two: a key and a secret. Kept as one, the way Basic sign-in wants them
+    key = [key, wish[:secret].to_s.strip].then { |two| two.any?(&:present?) ? two.each { |x| raise Failed, 'key' unless x.match?(/\A[!-9;-~]{4,140}\z/) }.join(':') : '' } if provider == 'jawaly'
     raise Failed, 'key' unless key.empty? ? was['provider'] == provider && was['key'] : key.match?(/\A[\x21-\x7E]{10,300}\z/)
 
     sealed = key.empty? ? was['key'] : crypt.encrypt_and_sign(key)
@@ -237,9 +240,10 @@ module MidyafSms
     n
   end
 
-  # ---- the two companies
+  # ---- the companies
   def call(set, verb, path, body = nil)
-    head = { 'Authorization' => "Bearer #{crypt.decrypt_and_verify(set['key'])}", 'Accept' => 'application/json', 'Accept-Language' => 'en' }
+    secret = crypt.decrypt_and_verify(set['key'])
+    head = { 'Authorization' => set['provider'] == 'jawaly' ? "Basic #{Base64.strict_encode64(secret)}" : "Bearer #{secret}", 'Accept' => 'application/json', 'Accept-Language' => 'en' }
     head['Content-Type'] = 'application/json' if body
     head['X-Allow-Duplicate'] = 'true' if body && set['provider'] == 'corbit' # the same text twice is stopped here, by order()
     got = HTTParty.public_send(verb, "#{COMPANIES.fetch(set['provider'])}#{path}", headers: head, body: body&.to_json, open_timeout: 6, read_timeout: 14, follow_redirects: false)
@@ -253,7 +257,7 @@ module MidyafSms
     number = (said['errorCode'] || said['code'] || said['statusCode']).to_s
     Rails.logger.error("[sms] #{set['provider']} answered #{code} #{number[0, 24]}")
     raise Failed, 'busy' if code == 429 || code >= 500
-    raise Failed, 'key' if code == 401
+    raise Failed, 'key' if code == 401 || said['is_token_expired'] == true # 4jawaly says it with 400
 
     raise Failed, case set['provider']
                   when 'corbit'
@@ -263,6 +267,7 @@ module MidyafSms
                     when /\AC-150/ then 'text'
                     else { 402 => 'balance', 403 => 'rights' }[code] || 'refused'
                     end
+                  when 'jawaly' then jawaly_why(said)
                   else
                     case number.to_i
                     when 2, 3 then 'balance'
@@ -275,6 +280,22 @@ module MidyafSms
                   end
   end
 
+  # 4jawaly explains in words, not in numbers. The words go to the log without any number in them, so that new ones can be added here
+  def jawaly_why(said)
+    first = Array(said['messages']).grep(Hash).first || {}
+    return 'number' if first['err_text'].blank? && Array(first['error_numbers']).any?
+
+    text = (first['err_text'].presence || said['message']).to_s
+    Rails.logger.error("[sms] jawaly: #{text.gsub(/\d{4,}/, '#')[0, 160]}")
+    case text
+    when /رصيد|باقة|balance|credit|package/i then 'balance'
+    when /مرسل|sender/i then 'sender'
+    when /قالب|نص|template|text/i then 'text'
+    when /رقم|أرقام|number|mobile/i then 'number'
+    else 'refused'
+    end
+  end
+
   # { ref, state } of a message the company took
   def hand_over(set, data)
     ref = set.dig('texts', "#{data['what']}.#{data['lang']}", 'ref')
@@ -285,6 +306,13 @@ module MidyafSms
       id = said.dig('data', 'message', 'id') if said['data'].is_a?(Hash)
       refused(set, code, said) unless code.between?(200, 299) && id
       { 'ref' => id, 'state' => 'sent', 'next' => Time.now.to_i + 60, 'asked' => 0 }
+    elsif set['provider'] == 'jawaly'
+      # always the whole text, a registered one too. Its public guide has no way to ask whether a message arrived, so it stays "sent"
+      code, said = call(set, :post, '/api/v1/account/area/sms/send', { messages: [{ text: data['text'], numbers: [data['to']], sender: set['sender'] }] })
+      first = Array(said['messages']).grep(Hash).first
+      took = code.between?(200, 299) && [nil, 200].include?(said['code']) && (first ? first['err_text'].blank? && Array(first['error_numbers']).empty? : said['job_id'].present?)
+      refused(set, code, said) unless took
+      { 'ref' => said['job_id'].presence&.to_s || "j#{SecureRandom.hex(8)}", 'state' => 'sent' }
     else
       body = ref ? { templateName: ref, campaignName: "midyaf-#{data['what']}", variables: vars } : { body: data['text'] }
       code, said = call(set, :post, '/v1/messages', body.merge(recipients: [data['to']], sender: set['sender']))
@@ -319,6 +347,12 @@ module MidyafSms
       refused(set, code, said) unless code == 200 && said['data'].is_a?(Hash)
       _, names = call(set, :get, '/api/v1/sendernames')
       { balance: said['data']['balance'].to_f, senders: Array(names['data']).grep(Hash).map { |s| { name: s['name'].to_s, ok: s['status'].to_s == 'approved' } }, at: Time.now.to_i }
+    elsif set['provider'] == 'jawaly'
+      code, said = call(set, :get, '/api/v1/account/area/me/packages?is_active=1&page=1&page_size=10&order_by=id&order_by_type=desc&return_collection=0')
+      refused(set, code, said) unless code == 200 && said.key?('total_balance')
+      _, names = call(set, :get, '/api/v1/account/area/senders?status=1&page=1&page_size=100&return_collection=1')
+      list = names['items'].is_a?(Hash) ? names['items']['data'] : names['items']
+      { balance: said['total_balance'].to_s.delete(',').to_f, senders: Array(list).grep(Hash).map { |s| { name: s['sender_name'].to_s, ok: s['status'].nil? || s['status'].to_s.match?(/\A(1|true|active|approved)\z/i) } }, at: Time.now.to_i }
     else
       code, said = call(set, :get, '/account/balance')
       refused(set, code, said) unless code == 200 && said.key?('balance')

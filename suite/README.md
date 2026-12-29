@@ -70,7 +70,8 @@ that made the switch and the deletion are in the history (commit `e889058`, `sui
   keeps each hotel's files apart (`/data/a<number>/`; the first hotel keeps its old place).
 - A person leaves: `POST /gulfotel/sso/leave` with a portal ticket of act `leave`. Membership, sessions, keys and open pages end; messages keep the name.
 - Checks: `node --test suite/test/bot/hotels.test.ts` (also run by every import) and `suite/test/hotels-check.rb`, on a throw-away copy only.
-- Text messages (`overlay/app/config/initializers/midyaf_sms.rb`, page `?sms=1`): every hotel connects its own Taqnyat or Corbit account in Settings. Service
+- Text messages (`overlay/app/config/initializers/midyaf_sms.rb`, page `?sms=1`): every hotel connects its own Taqnyat, Corbit or 4jawaly account in Settings. Service
   messages (booking confirmation, arrival reminder, "WhatsApp did not arrive") are sent from here. **Advertising is only prepared, never sent**: the Saudi
   anti-spam rules do not let a program hand a campaign to the SMS company, so the hotel downloads the list and sends it on the company's website.
-  Check: `suite/test/sms-check.rb` with two stand-in companies, on a throw-away copy only. Ramadan dates for the allowed hours are listed until January 2032.
+  Check: `suite/test/sms-check.rb` with three stand-in companies, on a throw-away copy only. 4jawaly was built from its own published package
+  (`n8n-nodes-fourjawaly` on npm) because its guide was not reachable; it gives no delivery reports there, so its messages stay "sent". Ramadan dates for the allowed hours are listed until January 2032.
