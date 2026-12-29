@@ -19,7 +19,7 @@
 @media (prefers-reduced-motion: no-preference) { #sb-ask { animation: sb-ra .18s; } #sb-ask form { animation: sb-rb .28s var(--sb-ease); } @keyframes sb-ra { from { opacity: 0; } } @keyframes sb-rb { from { transform: translateY(24px); opacity: 0; } } }`;
   var CLK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
   var ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.500-3 8-7 10-4-2-7-5.500-7-10V6z"/><path d="m9 11.500 2.200 2.200L15.500 9.500"/></svg>';
-  var cfg = null, wait = {}, late = 0, off = 0, last = 0, V = 1;   // V: version of sb-quality.js and sb-peek.js, raise it with every change of them
+  var cfg = null, wait = {}, late = 0, off = 0, last = 0, V = 2;   // V: version of sb-quality.js and sb-peek.js, raise it with every change of them
   function ar() { return !!document.querySelector('#app[dir="rtl"]'); }
   function L(a, e) { return ar() ? a : e; }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }

@@ -4,8 +4,9 @@
 # Phone numbers start with +96652000, a range nobody has; e-mails end with .invalid or example.com.
 # Written straight into the tables: no event, no bot, no message and no notification comes from making it.
 class MidyafDemoHotel
-  VERSION = '2' # another number = the demo hotels are filled again the next time somebody switches the demo on
+  VERSION = '3' # another number = the demo hotels are filled again the next time somebody switches the demo on
   HOST = 'demo.midyaf.invalid'
+  SMS_NAME = 'فندق الواحة'
   ZONE = 'Asia/Riyadh'
   STAFF = [['khawla', 'خولة السبيعي', 'Khawla Alsubaie', :administrator], ['mohamed', 'محمد الدوسري', 'Mohamed Aldosari', :administrator], ['ahmed', 'أحمد العتيبي', 'Ahmed Alotaibi', :agent],
            ['moustafa', 'مصطفى منصور', 'Moustafa Mansour', :agent], ['fahd', 'فهد القحطاني', 'Fahd Alqahtani', :agent], ['salma', 'سلمى الشمري', 'Salma Alshammari', :agent],
@@ -109,6 +110,7 @@ class MidyafDemoHotel
       write(rows)
       tickets
       colleagues
+      texts
       MidyafPhone.change(@account) { |now| MidyafDemoCalls.phone(now, @staff) }
     end
     reviews # after the rest is saved: the app opens a chat again when its first message is saved, before the answer closes it
@@ -231,6 +233,43 @@ class MidyafDemoHotel
     end
   end
 
+  # ---- text messages, consents and advertising campaigns (config/initializers/midyaf_sms.rb)
+  def texts
+    MidyafLog.run("DELETE FROM midyaf_log WHERE account_id = ? AND kind IN ('sms', 'smsok', 'smsad') RETURNING id, data", @account.id)
+    guests = @account.contacts.where.not(phone_number: nil).order(:id).pluck(:id, :name, :phone_number)
+    return if guests.size < 60
+
+    set = MidyafSms.settings(@account)
+    rows = []
+    add = ->(kind, at, who, ref, data) { rows << ActiveRecord::Base.sanitize_sql(['(?, ?, ?, ?, ?, ?)', @account.id, kind, at, who, ref, data.compact.to_json]) }
+    staff = @staff.values
+    guests.first(640).each_with_index do |(id, name, phone), i|
+      ok = (i % 23).nonzero?
+      add.call('smsok', @now - (3 + (i % 57)).days - (i % 11).hours, staff[i % staff.size].id, phone.delete('+'), { yes: true, how: %w[reception form whatsapp site][i % 4], said: 'أوافق على استقبال عروض الفندق', name: name, contact: id })
+      add.call('smsok', @now - (i % 40).hours, nil, phone.delete('+'), { yes: false, how: 'whatsapp', said: 'إيقاف', name: name, contact: id }) unless ok
+    end
+    one = lambda do |i, what, ago, state, more = {}, come: (i % 6)|
+      id, name, phone = guests[-1 - i]
+      lang = name.match?(/[a-z]/i) ? 'en' : 'ar'
+      vars = what == 'backup' ? {} : { 'booking' => (48_210 + (i * 7)).to_s, 'arrival' => MidyafSms.day((@now + come.days).in_time_zone(ZONE).to_date, lang) }
+      text = MidyafSms.fill(MidyafSms.text_of(set, what, lang), vars)
+      sent = @now - ago.minutes
+      add.call('sms', sent, what == 'confirm' ? staff[i % staff.size].id : nil, "demo-#{i}", { to: phone.delete('+'), what: what, lang: lang, vars: vars, text: text, parts: MidyafSms.parts(text), price: 0.106, state: state, provider: 'taqnyat', contact: id, name: name, sent: sent.to_i, done: (sent.to_i + 9 if state == 'delivered') }.merge(more))
+    end
+    120.times { |i| one.call(i + 8, i % 9 == 4 ? 'backup' : i % 3 == 2 ? 'remind' : 'confirm', 90 + (i * 340), i % 31 == 30 ? 'failed' : 'delivered', i % 31 == 30 ? { why: 'phone' } : {}) }
+    one.call(1, 'confirm', 12, 'delivered')
+    one.call(2, 'backup', 47, 'delivered')
+    one.call(3, 'confirm', 66, 'failed', { why: 'phone' })
+    tomorrow = @now.in_time_zone(ZONE).beginning_of_day + 1.day
+    3.times { |i| one.call(4 + i, 'remind', 30 + (i * 20), 'waiting', { at: (tomorrow + 11.hours).to_i, sent: nil }, come: 2) }
+    text = 'فندق الواحة: خصم 20% على الأجنحة نهاية هذا الأسبوع. احجز الآن وأهلاً بك.'
+    add.call('smsad', @now - 9.days, staff[0].id, nil, { title: 'عرض نهاية الأسبوع', text: text, at: (tomorrow - 9.days + 17.hours).to_i, tags: [], parts: MidyafSms.parts(text), people: 604, listed: (@now - 9.days).to_i, result: { sent: 604, delivered: 571, cost: 128.05, at: (@now - 7.days).to_i } })
+    text = 'فندق الواحة: عشاء عائلي مع كل إقامة ليلتين في رمضان. أهلاً بك.'
+    add.call('smsad', @now - 3.hours, staff[0].id, nil, { title: 'باقة رمضان العائلية', text: text, at: (tomorrow + 1.day + 17.hours).to_i, tags: [], parts: MidyafSms.parts(text) })
+    MidyafLog.ready!
+    rows.sort_by { |r| r[/'\d{4}-\d\d-\d\d [\d:.]+'/].to_s }.each_slice(400) { |part| MidyafLog.db.execute("INSERT INTO midyaf_log (account_id, kind, at, user_id, ref, data) VALUES #{part.join(', ')}") }
+  end
+
   # ---- chats. One row: { name, channel, branch, who, tags, status, first, lines: [[who, text, time]], me, rate }
   def past
     today = @now.in_time_zone(ZONE).beginning_of_day
@@ -251,6 +290,9 @@ class MidyafDemoHotel
     wait = (back < 30 ? 70 : 130) + @rng.rand(back < 30 ? 420 : 780)
     at = first
     lines = lines.each_with_index.map { |(from, text), i| [from, text, i.zero? ? at : at += (i == 1 ? wait : @rng.rand(60..540))] }
+    early = [at - (@now - 60), 0].max # nobody writes in the future
+    first -= early
+    lines.each { |l| l[2] -= early }
     tags = [branch[1]] + TAGS.filter_map { |t, per| t if @rng.rand(100) < per }
     { name: "#{pick(FIRST[set])} #{pick(LAST[set])}", channel: channel, branch: branch[0], who: pick(branch[5]), tags: tags, status: @rng.rand < 0.97 || back > 2 ? :resolved : :open, first: first, lines: lines, rate: (pick([5, 5, 5, 5, 5, 4, 4, 3, 2]) if @rng.rand < 0.3) }
   end
@@ -427,8 +469,18 @@ class MidyafDemoHotel
       shift(gone, Message.where(account_id: @account.id).where.not(conversation_id: kept), ReportingEvent.where(account_id: @account.id).where.not(conversation_id: kept), CsatSurveyResponse.where(account_id: @account.id).where.not(conversation_id: kept), days)
     end
     @account.conversations.reorder(nil).where("custom_attributes ->> 'ticket_due' IS NOT NULL").find_each { |c| c.update_columns(custom_attributes: c.custom_attributes.merge('ticket_due' => due(c.created_at, c.priority&.to_sym))) }
+    texts_later(seconds)
     # the clock of the closed chats is a few hours behind; what is left over is added the next time
     @account.update_columns(custom_attributes: @account.custom_attributes.merge('midyaf_demo_at' => Time.current.to_i))
+  end
+
+  # the text messages move by whole days; what somebody sent in the demo itself is already in the past and moves along
+  def texts_later(seconds)
+    days = (seconds + 43_200) / 86_400
+    return unless days.positive?
+
+    jump = days * 86_400
+    MidyafLog.run("UPDATE midyaf_log SET at = LEAST(at + interval '#{jump} seconds', now()), data = data || CASE WHEN jsonb_exists(data, 'at') THEN jsonb_build_object('at', (data->>'at')::bigint + #{jump}) ELSE '{}'::jsonb END WHERE account_id = #{@account.id.to_i} AND kind IN ('sms', 'smsok', 'smsad') RETURNING id, data")
   end
 
   def shift(chats, messages, events, ratings, seconds)

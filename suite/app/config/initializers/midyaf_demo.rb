@@ -16,7 +16,7 @@ module MidyafDemo
   STATE = 'midyaf_demo_state' # making (since) | ready
   FEW = 40
   # what can be changed in the demo hotel; everything else is read only
-  OPEN = %r{\A(conversations|contacts|notifications|search|canned_responses|labels|custom_filters|bulk_actions|midyaf_(demo|home|desk|find|colleagues|mailbox|meet))(/|\z)}
+  OPEN = %r{\A(conversations|contacts|notifications|search|canned_responses|labels|custom_filters|bulk_actions|midyaf_(demo|home|desk|find|colleagues|mailbox|meet|sms))(/|\z)}
   SHUT = %w[conversations#transcript contacts#import contacts#export conversations/contact_info_requests#create midyaf_mailbox#connect midyaf_mailbox#finish midyaf_mailbox#destroy midyaf_meet#destroy].freeze
 
   module_function
@@ -296,6 +296,34 @@ module MidyafDemo
     end
   end
 
+  # ---- text messages: connected to an invented account, everything "arrives" and nothing leaves (settings are refused by the page's own controller)
+  module Texts
+    SET = { 'provider' => 'taqnyat', 'key' => 'demo', 'sender' => 'HOTEL', 'ad' => 'HOTEL-AD', 'on' => true, 'backup' => true, 'thanks' => true, 'remind' => { 'on' => true, 'days' => 1, 'hour' => 11 } }.freeze
+
+    def settings(account = nil)
+      id = MidyafAccount.id(account)
+      MidyafDemo.on?(id) ? SET.merge('name' => MidyafDemoHotel::SMS_NAME) : super
+    end
+
+    def look(fresh: false)
+      return super unless MidyafDemo.on?(Current.account)
+
+      { balance: 1846.5, currency: 'SAR', ends: 7.months.from_now.to_date.iso8601, at: Time.now.to_i, senders: [{ name: 'HOTEL', ok: true }, { name: 'HOTEL-AD', ok: true }] }
+    end
+
+    def hand_over(set, data)
+      return super unless MidyafDemo.on?(Current.account)
+
+      { 'ref' => "demo-#{SecureRandom.hex(6)}", 'state' => 'delivered', 'done' => Time.now.to_i }
+    end
+
+    def call(...)
+      raise MidyafSms::Failed, 'off' if MidyafDemo.on?(Current.account)
+
+      super
+    end
+  end
+
   # whoever leaves the real hotel (or is no administrator there any more) leaves its demo hotel in the same moment
   module Member
     def self.prepended(base)
@@ -335,6 +363,7 @@ Rails.application.config.to_prepare do
   MidyafLook.singleton_class.prepend(MidyafDemo::Look)
   MidyafBevatel.singleton_class.prepend(MidyafDemo::Calls)
   MidyafReviews.singleton_class.prepend(MidyafDemo::Reviews)
+  MidyafSms.singleton_class.prepend(MidyafDemo::Texts)
   Api::V1::Accounts::MidyafReviewsController.prepend(MidyafDemo::ReviewsPage)
   Api::V1::Accounts::MidyafMeetController.prepend(MidyafDemo::MeetPage)
   Api::V1::Accounts::MidyafMailboxController.prepend(MidyafDemo::MailPage)

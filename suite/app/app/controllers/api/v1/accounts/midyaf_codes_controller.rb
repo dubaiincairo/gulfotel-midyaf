@@ -41,9 +41,9 @@ class Api::V1::Accounts::MidyafCodesController < Api::V1::Accounts::BaseControll
   def state
     set = C.settings(Current.account.id)
     wa, sms = C::WAYS.map { |w| set[w].to_h }
-    { me: Current.user.id, numbers: set['numbers'].to_h, proposals: C.proposals(Current.account.id), companies: C::SMS,
+    { me: Current.user.id, numbers: set['numbers'].to_h, proposals: C.proposals(Current.account.id), companies: C::SMS, shared: MidyafSms.settings(Current.account.id).then { |s| s['provider'] if s['key'] }, registered: C::WORDS_IN, code_text: C::CODE_TEXT,
       senders: C.senders(Current.account.id).map { |i| { id: i.id, name: i.name, phone: i.channel.phone_number } },
       wa: wa.slice('inbox', 'template', 'on', 'tested').merge(trouble: C.trouble(Current.account.id, 'wa')),
-      sms: sms.slice('provider', 'sender', 'id', 'on', 'tested').merge(saved: sms['key'].present?, trouble: C.trouble(Current.account.id, 'sms')) }
+      sms: sms.slice('provider', 'sender', 'id', 'text', 'on', 'tested').merge(saved: sms['key'].present?, trouble: C.trouble(Current.account.id, 'sms')) }
   end
 end

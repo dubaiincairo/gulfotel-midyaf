@@ -6,7 +6,7 @@
 #   3. The right code ends in Chatwoot's own one-time sign-in link, like the company account. Nobody is ever added here.
 # Codes go out from a background job, so the answer takes the same time for every number. They never enter a chat, a log or the record.
 # Kept for each account (the system will be sold as a service): MIDYAF_CODES = { accounts: { "1": { wa: { inbox, template, langs, on, tested },
-# sms: { provider, sender, id, key (sealed), on, tested }, numbers: { "<user id>": "9665…" } } } }
+# sms: { provider, sender, id, text, key (sealed), on, tested }, numbers: { "<user id>": "9665…" } } } }
 module MidyafCodes
   CONFIG = 'MIDYAF_CODES'
   COOKIE = 'sb_code'
@@ -22,7 +22,7 @@ module MidyafCodes
   TICKETS = ENV.fetch('MIDYAF_TICKETS_FILE', '/bot/tickets.json')
   TICKETS_ACCOUNT = ENV.fetch('MIDYAF_TICKETS_ACCOUNT', '1')
   # company => what it needs besides the key
-  SMS = { 'taqnyat' => %w[sender], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
+  SMS = { 'taqnyat' => %w[sender], 'corbit' => %w[sender], 'unifonic' => %w[sender], 'msegat' => %w[sender id], 'twilio' => %w[sender id] }.freeze
   # WhatsApp refuses this one person: no reason to tell everybody that WhatsApp is down
   PERSONAL = [131_026, 131_030, 131_049, 131_050, 131_056].freeze
 
@@ -150,20 +150,31 @@ module MidyafCodes
     provider = wish[:provider].to_s
     raise Failed, 'provider' unless SMS.key?(provider)
 
-    sender, id, key = wish.values_at(:sender, :id, :key).map { |x| x.to_s.strip }
+    sender, id, key, text = wish.values_at(:sender, :id, :key, :text).map { |x| x.to_s.strip }
+    text = '' unless WORDS_IN.include?(provider)
+    raise Failed, 'text' unless text.empty? || text.match?(/\A[\p{L}\p{N} ._-]{1,100}\z/)
+    key = shared_key(account_id, provider).to_s if key.empty? && settings(account_id).dig('sms', 'provider') != provider # the account of the page «الرسائل النصية»
     raise Failed, 'sender' unless sender.match?(/\A[A-Za-z0-9+][A-Za-z0-9 ._+-]{1,39}\z/)
     raise Failed, 'id' unless SMS[provider].exclude?('id') || id.match?(/\A[\x21-\x7E]{3,100}\z/)
     raise Failed, 'key' unless key.empty? || key.match?(/\A[\x21-\x7E]{10,300}\z/)
 
     write(account_id) do |was|
       old = was['sms'].to_h
-      now = { 'provider' => provider, 'sender' => sender, 'id' => id }
-      same = old.slice(*now.keys) == now
+      now = { 'provider' => provider, 'sender' => sender, 'id' => id, 'text' => text }
+      same = { 'text' => '' }.merge(old.slice(*now.keys)) == now
       raise Failed, 'key' if key.empty? && !(old['provider'] == provider && old['key'])
 
       now['key'] = key.empty? ? old['key'] : seal(key)
       was.merge('sms' => same && key.empty? ? old : now) # new details must be tried again before anybody sees the button
     end
+  end
+
+  # these companies want every text registered with them (Saudi rule from 1 Jan 2027): "text" is its number or name there
+  WORDS_IN = %w[taqnyat corbit].freeze
+
+  def shared_key(account_id, provider)
+    set = MidyafSms.settings(account_id)
+    MidyafSms.crypt.decrypt_and_verify(set['key']) if set['key'] && set['provider'] == provider
   end
 
   def forget(account_id)
@@ -293,10 +304,32 @@ module MidyafCodes
     raise Failed, PERSONAL.include?(number) ? 'person' : 'refused'
   end
 
-  # one message in Arabic (70 letters); the last line lets the phone fill in the code by itself
-  def words(parcel)
+  # one message in Arabic (70 letters). A registered text may carry the code once only, and neither first nor last.
+  CODE_TEXT = { 'ar' => 'رمز الدخول إلى نظام المحادثات هو {code} ولا تشاركه مع أحد.', 'en' => 'Your code to sign in to the chat system is {code} and nobody else should see it.' }.freeze
+
+  # other companies: the last line lets the phone fill in the code by itself
+  def words(parcel, registered: false)
+    return CODE_TEXT[parcel['lang']].sub('{code}', parcel['code']) if registered
+
     text = parcel['lang'] == 'en' ? "Your sign-in code: #{parcel['code']}\nDo not share it." : "رمز الدخول: #{parcel['code']}\nلا تشاركه مع أحد."
     "#{text}\n\n@#{URI(MidyafSignin.home).host} ##{parcel['code']}"
+  end
+
+  # Corbit has a service of its own for codes, with ready texts that carry the approved name of the company; without it an ordinary message goes out
+  def by_corbit(set, to, parcel, head)
+    base = "#{MidyafSms::COMPANIES['corbit']}/api/v1"
+    o = { timeout: 12, follow_redirects: false, headers: head.merge('X-Allow-Duplicate' => 'true') } # the same code may be asked for again
+    if set['text'].present?
+      own = HTTParty.get("#{base}/registered-templates/#{ERB::Util.url_encode(set['text'])}", **o).parsed_response
+      name = Array(own.is_a?(Hash) && own['data'].is_a?(Hash) && own['data']['variables']).first&.dig('key') or raise Failed, 'text'
+      return HTTParty.post("#{base}/send", **o, body: { templateId: set['text'], vars: { name => parcel['code'] }, number: to, sendAtOption: 'Now' }.to_json)
+    end
+    ready = HTTParty.get("#{base}/otp/templates", **o)
+    list = ready.success? && ready.parsed_response.is_a?(Hash) ? Array(ready.parsed_response['data']).grep(Hash) : []
+    one = list.find { |t| t['name'].to_s.match?(/دخول|log ?in|sign ?in/i) } || list.first
+    return HTTParty.post("#{base}/otp/send", **o, body: { templateId: one['templateId'].to_s, number: to, code: parcel['code'] }.to_json) if one
+
+    HTTParty.post("#{base}/send", **o, body: { senderName: set['sender'], messageBody: words(parcel, registered: true), number: to, sendAtOption: 'Now' }.to_json)
   end
 
   def by_sms(parcel)
@@ -304,13 +337,17 @@ module MidyafCodes
     raise Failed, 'off' unless set['key']
 
     secret = open(set['key'])
-    to, text = parcel['to'], words(parcel)
+    to, text = parcel['to'], words(parcel, registered: WORDS_IN.include?(set['provider']))
     o = { timeout: 12, follow_redirects: false }
     json = { 'Content-Type' => 'application/json', 'Accept' => 'application/json' }
     got, good = case set['provider']
                 when 'taqnyat'
-                  r = HTTParty.post('https://api.taqnyat.sa/v1/messages', **o, headers: json.merge('Authorization' => "Bearer #{secret}"), body: { recipients: [to], body: text, sender: set['sender'] }.to_json)
+                  words = set['text'].present? ? { templateName: set['text'], campaignName: 'midyaf-code', variables: { code: parcel['code'] } } : { body: text }
+                  r = HTTParty.post("#{MidyafSms::COMPANIES['taqnyat']}/v1/messages", **o, headers: json.merge('Authorization' => "Bearer #{secret}"), body: words.merge(recipients: [to], sender: set['sender']).to_json)
                   [r, ->(x) { x['statusCode'].to_i == 201 && x['accepted'].to_s.include?(to) }]
+                when 'corbit'
+                  r = by_corbit(set, to, parcel, json.merge('Authorization' => "Bearer #{secret}"))
+                  [r, ->(x) { x.dig('data', 'message', 'id').present? }]
                 when 'unifonic'
                   r = HTTParty.post('https://el.cloud.unifonic.com/rest/SMS/messages', **o, headers: { 'Accept' => 'application/json' }, body: { AppSid: secret, SenderID: set['sender'], Body: text, Recipient: to, responseType: 'JSON' })
                   [r, ->(x) { x['success'].to_s == 'true' }]

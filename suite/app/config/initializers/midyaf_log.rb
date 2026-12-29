@@ -50,6 +50,7 @@ module MidyafLog
 
   def run(sql, *values)
     ready!
+    db.clear_query_cache unless sql.start_with?('SELECT') # or the page that wrote a line reads the old one again
     db.select_all(ActiveRecord::Base.sanitize_sql([sql, *values])).to_a.map { |r| r.merge('data' => r['data'].is_a?(String) ? JSON.parse(r['data']) : r['data']) }
   end
 
